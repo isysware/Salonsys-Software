@@ -85,17 +85,17 @@ const userInclude = {
 };
 
 const toPublicTenantBranding = (tenant, entitlement, extra = {}) => ({
-  resolved:           Boolean(tenant),
-  name:               tenant?.name || 'SalonOS',
-  slug:               tenant?.slug || null,
-  status:             tenant?.status || 'ACTIVE',
-  isActive:           tenant ? Boolean(tenant.isActive) : true,
+  resolved: Boolean(tenant),
+  name: tenant?.name || 'SalonOS',
+  slug: tenant?.slug || null,
+  status: tenant?.status || 'ACTIVE',
+  isActive: tenant ? Boolean(tenant.isActive) : true,
   subscriptionStatus: entitlement?.subscriptionStatus || null,
-  city:               tenant?.city || null,
-  country:            tenant?.country || null,
-  logoUrl:            tenant?.logoUrl || null,
-  brandPrimaryColor:  tenant?.brandPrimaryColor || null,
-  suspensionReason:   tenant?.suspensionReason || null,
+  city: tenant?.city || null,
+  country: tenant?.country || null,
+  logoUrl: tenant?.logoUrl || null,
+  brandPrimaryColor: tenant?.brandPrimaryColor || null,
+  suspensionReason: tenant?.suspensionReason || null,
   ...extra,
 });
 
@@ -147,7 +147,7 @@ export const getPublicTenantContext = async ({ tenantSlug, host } = {}) => {
   });
 };
 
-const resolveRequestedTenant = async ({ tenantSlug, host }) => {
+export const resolveRequestedTenant = async ({ tenantSlug, host }) => {
   if (tenantSlug) {
     const slug = String(tenantSlug).trim().toLowerCase();
     const tenant = await prisma.tenant.findUnique({ where: { slug } });
@@ -286,7 +286,13 @@ export const refresh = async (cookieToken, res, { tenantSlug } = {}) => {
     if (blocked) throw unauthorized('SESSION_NOT_ALLOWED', blocked);
 
     await prisma.$transaction(async (tx) => {
-      await tx.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: stored.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (revoked.count !== 1) {
+        throw unauthorized('TOKEN_REUSE', 'Refresh token already used or revoked');
+      }
       await issueRefreshToken(tx, user, res);
     });
 

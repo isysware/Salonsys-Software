@@ -26,7 +26,7 @@ export const references = {
   accountId: 'PaymentAccount', paymentAccountId: 'PaymentAccount', onlineAccountId: 'PaymentAccount',
   drawerId: 'CashDrawer', cashDrawerId: 'CashDrawer', fromDrawerId: 'CashDrawer', toDrawerId: 'CashDrawer',
   paidFromDrawerId: 'CashDrawer', receivingDrawerId: 'CashDrawer', successorDrawerId: 'CashDrawer',
-  destinationVaultId: 'CashDrawer', reversalReceivingDrawerId: 'CashDrawer',
+  reversalReceivingDrawerId: 'CashDrawer',
   invoiceId: 'Invoice', linkedInvoiceId: 'Invoice', appointmentId: 'Appointment', bookingId: 'Booking',
   purchaseId: 'Purchase', payrollRunId: 'PayrollRun', consumedByRunId: 'CommissionRun',
   payslipId: 'Payslip', payrollPayslipId: 'Payslip', payrollPaymentId: 'PayrollPayment',

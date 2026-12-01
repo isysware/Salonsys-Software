@@ -222,7 +222,15 @@ export const submitSettlement = async (input, actor, { draft = false } = {}) => 
 
     const now = new Date();
     const today = await getBusinessDate(tx);
-    const destVaultId = input.destinationVaultId || (actor.role === 'ACCOUNTANT' ? `admin-${branchId}` : `vault-${branchId}`);
+    const defaultVaultId = actor.role === 'ACCOUNTANT' ? `admin-${branchId}` : `vault-${branchId}`;
+    let destVaultId = defaultVaultId;
+    if (input.destinationVaultId && input.destinationVaultId !== `admin-${branchId}` && input.destinationVaultId !== `vault-${branchId}`) {
+      const targetDrawer = await tx.cashDrawer.findFirst({ where: { id: input.destinationVaultId, branchId } });
+      if (!targetDrawer) throw badRequest('INVALID_DESTINATION', 'Destination cash holder must belong to the settlement branch.');
+      destVaultId = targetDrawer.id;
+    } else if (input.destinationVaultId) {
+      destVaultId = input.destinationVaultId;
+    }
     const destVaultName = input.destinationVaultName || (actor.role === 'ACCOUNTANT' ? `${branch.name} Branch Admin` : `${branch.name} Super Admin / Main Vault`);
     const s = await tx.settlement.create({
       data: {
