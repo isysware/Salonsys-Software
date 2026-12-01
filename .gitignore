@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+*/node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# Production build outputs
+dist/
+**/dist/
+build/
+**/build/
+.vercel
+deployment-builds/
+*.zip
+*.tar.gz
+*.tar
+
+# Environment variables & secrets
+.env
+.env.*
+.env*
+!.env.example
+**/.env
+**/.env.*
+**/.env*
+!**/.env.example
+
+# Database dumps & backups
+*.dump
+*.sql
+!backend/prisma/migrations/**/*.sql
+!**/prisma/migrations/**/*.sql
+database_backups/
+**/database_backups/
+*.sqlite
+*.sqlite3
+*.db
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+**/*.log
+
+# Test & artifacts
+test-artifacts/
+**/test-artifacts/
+coverage/
+**/coverage/
+artifacts/
+scratch/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
