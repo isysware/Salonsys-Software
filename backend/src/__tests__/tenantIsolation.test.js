@@ -164,4 +164,32 @@ suite('Tenant isolation against restored PostgreSQL (never application DB)', () 
     expect(Number(invoice.amountDue)).toBe(100);
     expect((await get('/invoices/' + invoice.id)).status).toBe(404);
   });
+  it('resolves public tenant context safely by slug and omits internal IDs', async () => {
+    const slugRow = await base.tenant.findUnique({ where: { id: b }, select: { slug: true, name: true } });
+    const withSlug = await request(app).get(`/api/v1/auth/tenant-context?tenant=${slugRow.slug}`);
+    expect(withSlug.status).toBe(200);
+    expect(withSlug.body.data.resolved).toBe(true);
+    expect(withSlug.body.data.slug).toBe(slugRow.slug);
+    expect(withSlug.body.data.name).toBe(slugRow.name);
+    expect(withSlug.body.data.id).toBeUndefined();
+    expect(withSlug.body.data.tenantId).toBeUndefined();
+
+    const missing = await request(app).get('/api/v1/auth/tenant-context?tenant=nonexistent-salon-slug');
+    expect(missing.status).toBe(200);
+    expect(missing.body.data.resolved).toBe(false);
+    expect(missing.body.data.notFound).toBe(true);
+
+    const noHint = await request(app).get('/api/v1/auth/tenant-context');
+    expect(noHint.status).toBe(200);
+    expect(noHint.body.data.resolved).toBe(false);
+
+    const meB = await get('/auth/me', token(other));
+    expect(meB.status).toBe(200);
+    expect(meB.body.data.tenant?.slug).toBe(slugRow.slug);
+
+    const meA = await get('/auth/me');
+    expect(meA.status).toBe(200);
+    expect(meA.body.data.tenant?.slug).toBe('gulberg-flagship-lounge');
+    expect(meA.body.data.entitlement?.subscriptionStatus).toBe('ACTIVE');
+  });
 });

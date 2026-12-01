@@ -34,7 +34,7 @@ import { ClientDetailsModal } from './components/ClientDetailsModal';
 import { BookingFormModal } from '../appointments/components/BookingFormModal';
 
 export const ClientsPage: React.FC = () => {
-  const { user, allBranches } = useAuth();
+  const { user, tenant, allBranches } = useAuth();
   const { navigate } = useRouter();
 
   // Data states
@@ -169,9 +169,9 @@ export const ClientsPage: React.FC = () => {
     (branchId: string) => {
       if (!branchId || branchId === 'ALL') return 'All Branches';
       const found = branches.find((b) => b.id === branchId) || allBranches?.find((b) => b.id === branchId);
-      return found?.name || 'Salon SAAS';
+      return found?.name || tenant?.name || 'SalonOS';
     },
-    [branches, allBranches]
+    [branches, allBranches, tenant?.name]
   );
 
   return (

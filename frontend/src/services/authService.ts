@@ -1,10 +1,11 @@
-import { PortalType, Session, User } from '../types/auth';
+import { PortalType, PublicTenantContext, Session } from '../types/auth';
 
 export interface LoginParams {
   portal: PortalType;
   identifier: string;
   password: string;
   rememberMe: boolean;
+  tenantSlug?: string;
 }
 
 export interface PasswordResetResponse {
@@ -15,6 +16,7 @@ export interface PasswordResetResponse {
 }
 
 export interface AuthServiceContract {
+  getTenantContext(tenantSlug?: string): Promise<PublicTenantContext>;
   login(params: LoginParams): Promise<Session>;
   logout(): Promise<void>;
   getCurrentSession(): Session | null;
@@ -24,4 +26,5 @@ export interface AuthServiceContract {
   requestPasswordReset(identifier: string, portal: PortalType): Promise<PasswordResetResponse>;
   /** API adapter only: rebuilds the session on page load (refresh cookie). */
   restoreSession?(): Promise<Session | null>;
+  onSessionChange?(listener: (session: Session | null) => void): () => void;
 }

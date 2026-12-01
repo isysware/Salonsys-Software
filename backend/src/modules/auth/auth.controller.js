@@ -1,20 +1,27 @@
 // src/modules/auth/auth.controller.js
 // Thin controllers — parse request, call service, send response.
 
-import * as authService  from './auth.service.js';
+import * as authService from './auth.service.js';
 import { toSessionDTO, toUserDTO } from './auth.mapper.js';
-import { asyncHandler }  from '../../lib/asyncHandler.js';
+import { asyncHandler } from '../../lib/asyncHandler.js';
+
+export const tenantContextController = asyncHandler(async (req, res) => {
+  const tenantSlug = req.query?.tenant || req.query?.slug || req.headers['x-tenant-slug'] || undefined;
+  const host = req.headers['x-forwarded-host'] || req.headers.host || undefined;
+  const context = await authService.getPublicTenantContext({ tenantSlug, host });
+  res.status(200).json({ data: context });
+});
 
 export const loginController = asyncHandler(async (req, res) => {
   const tenantSlug = req.body.tenantSlug || req.headers['x-tenant-slug'] || undefined;
-  const host = req.headers.host || undefined;
+  const host = req.headers['x-forwarded-host'] || req.headers.host || undefined;
   const { user, accessToken } = await authService.login({ ...req.body, tenantSlug, host }, res);
   res.status(200).json({ data: toSessionDTO(user, accessToken) });
 });
 
 export const refreshController = asyncHandler(async (req, res) => {
   const tenantSlug = req.headers['x-tenant-slug'] || undefined;
-  const { user, accessToken } = await authService.refresh(req.cookies?.[authService.REFRESH_COOKIE], res, { tenantSlug, host: req.headers.host });
+  const { user, accessToken } = await authService.refresh(req.cookies?.[authService.REFRESH_COOKIE], res, { tenantSlug });
   res.status(200).json({ data: toSessionDTO(user, accessToken) });
 });
 

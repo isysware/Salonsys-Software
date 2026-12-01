@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from '@/context/RouterContext';
 import { salonService } from '@/services';
+import { getScopedStorageKey } from '@/lib/tenant';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -77,14 +78,20 @@ export const Header: React.FC<HeaderProps> = ({
     bookingNumber?: string;
   }>>([]);
 
+  const clearedStorageKey = getScopedStorageKey('salonos_cleared_notifications', user);
+
   const [, setClearedIds] = useState<string[]>(() => {
     try {
-      const stored = localStorage.getItem('salonos_cleared_notifications');
+      const stored = localStorage.getItem(clearedStorageKey);
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
     }
   });
+
+  useEffect(() => {
+    setNotifications([]);
+  }, [user?.tenantId, user?.id]);
 
   const fetchNotifications = useCallback(() => {
     if (!user) return;
@@ -97,7 +104,7 @@ export const Header: React.FC<HeaderProps> = ({
       .then((data: any) => {
         let storedCleared: string[] = [];
         try {
-          storedCleared = JSON.parse(localStorage.getItem('salonos_cleared_notifications') || '[]');
+          storedCleared = JSON.parse(localStorage.getItem(clearedStorageKey) || '[]');
         } catch { }
         const actions = (data?.pendingActions || []).filter((item: any) => !storedCleared.includes(item.id));
         setNotifications(actions);
@@ -105,14 +112,14 @@ export const Header: React.FC<HeaderProps> = ({
       .catch((err) => {
         console.error('Failed to load header notifications:', err);
       });
-  }, [user, activeBranchId, allBranches]);
+  }, [user, activeBranchId, allBranches, clearedStorageKey]);
 
   const handleClearNotification = (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
     try {
-      const stored: string[] = JSON.parse(localStorage.getItem('salonos_cleared_notifications') || '[]');
+      const stored: string[] = JSON.parse(localStorage.getItem(clearedStorageKey) || '[]');
       const updated = Array.from(new Set([...stored, id]));
-      localStorage.setItem('salonos_cleared_notifications', JSON.stringify(updated));
+      localStorage.setItem(clearedStorageKey, JSON.stringify(updated));
       setClearedIds(updated);
     } catch { }
     setNotifications((prev) => prev.filter((n) => n.id !== id));
@@ -121,9 +128,9 @@ export const Header: React.FC<HeaderProps> = ({
   const handleClearAll = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     try {
-      const stored: string[] = JSON.parse(localStorage.getItem('salonos_cleared_notifications') || '[]');
+      const stored: string[] = JSON.parse(localStorage.getItem(clearedStorageKey) || '[]');
       const updated = Array.from(new Set([...stored, ...notifications.map((n) => n.id)]));
-      localStorage.setItem('salonos_cleared_notifications', JSON.stringify(updated));
+      localStorage.setItem(clearedStorageKey, JSON.stringify(updated));
       setClearedIds(updated);
     } catch { }
     setNotifications([]);

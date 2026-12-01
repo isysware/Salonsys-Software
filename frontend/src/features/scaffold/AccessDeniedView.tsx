@@ -8,9 +8,10 @@ import { ShieldAlert, ArrowLeft } from 'lucide-react';
 
 interface AccessDeniedViewProps {
   attemptedPath: string;
+  reason?: string;
 }
 
-export const AccessDeniedView: React.FC<AccessDeniedViewProps> = ({ attemptedPath }) => {
+export const AccessDeniedView: React.FC<AccessDeniedViewProps> = ({ attemptedPath, reason }) => {
   const { user } = useAuth();
   const { navigate } = useRouter();
 
@@ -34,10 +35,15 @@ export const AccessDeniedView: React.FC<AccessDeniedViewProps> = ({ attemptedPat
             Access Restricted
           </span>
           <h2 className="text-xl font-bold text-slate-900 mt-3">
-            Insufficient Role Permissions
+            {reason ? 'Workspace Access Blocked' : 'Insufficient Role Permissions'}
           </h2>
           <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-            Your current account role (<span className="font-semibold text-slate-800">{user?.role}</span>) is not authorized to access <code className="bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded text-[11px] font-medium">{attemptedPath}</code>.
+            {reason || (
+              <>
+                Your current account role (<span className="font-semibold text-slate-800">{user?.role}</span>) is not authorized to access{' '}
+                <code className="bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded text-[11px] font-medium">{attemptedPath}</code>.
+              </>
+            )}
           </p>
         </div>
 

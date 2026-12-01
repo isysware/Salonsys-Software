@@ -1,11 +1,22 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { User, Session, PortalType } from '../types/auth';
+import { User, Session, TenantSummary, TenantEntitlementSummary } from '../types/auth';
 import { Branch } from '../types/salon';
 import { authService, salonService, LoginParams } from '../services';
+import { clearApiCache } from '../services/http/apiClient';
+import {
+  clearSessionScopedBrowserState,
+  getTenantStatusNotice,
+  isTenantFeatureEnabled,
+  TenantStatusBannerInfo,
+} from '../lib/tenant';
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
+  tenant: TenantSummary | null;
+  entitlement: TenantEntitlementSummary | null;
+  subscriptionNotice: TenantStatusBannerInfo | null;
+  hasFeature: (featureKey: string) => boolean;
   isAuthenticated: boolean;
   activeBranchId: string | 'ALL';
   allBranches: Branch[];
@@ -65,13 +76,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Periodic 60s check to ensure midnight rollover occurs automatically
+  // Periodic 60s check when authenticated to ensure midnight rollover occurs automatically
   useEffect(() => {
+    if (!session) return;
     const interval = setInterval(() => {
       refreshBusinessDate();
     }, 60000);
     return () => clearInterval(interval);
-  }, [refreshBusinessDate]);
+  }, [session, refreshBusinessDate]);
+
+  useEffect(() => {
+    if (!authService.onSessionChange) return;
+    return authService.onSessionChange((nextSession) => {
+      setSession(nextSession);
+      if (!nextSession) {
+        setAllBranches([]);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const init = async () => {
@@ -84,6 +106,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (current) {
         await refreshBranches();
         await refreshBusinessDate();
+      } else {
+        setAllBranches([]);
       }
       setIsLoading(false);
     };
@@ -101,6 +125,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (params: LoginParams): Promise<Session> => {
     setIsLoading(true);
     try {
+      setAllBranches([]);
+      clearApiCache();
+      clearSessionScopedBrowserState();
       const newSession = await authService.login(params);
       setSession(newSession);
       await refreshBranches();
@@ -116,12 +143,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await authService.logout();
       setSession(null);
+      setAllBranches([]);
+      clearApiCache();
+      clearSessionScopedBrowserState();
     } finally {
       setIsLoading(false);
     }
   };
 
   const user = session ? session.user : null;
+  const tenant = session?.tenant || user?.tenant || null;
+  const entitlement = session?.entitlement || user?.entitlement || null;
+  const subscriptionNotice = getTenantStatusNotice(tenant, entitlement);
+  const hasFeature = useCallback(
+    (featureKey: string) => isTenantFeatureEnabled(entitlement, featureKey),
+    [entitlement]
+  );
   const isAuthenticated = Boolean(session && user);
   const activeBranchId = (session && session.user.role === 'SUPER_ADMIN')
     ? 'ALL'
@@ -136,6 +173,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         session,
+        tenant,
+        entitlement,
+        subscriptionNotice,
+        hasFeature,
         isAuthenticated,
         activeBranchId,
         allBranches,

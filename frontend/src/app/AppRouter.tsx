@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { canAccessRoute, getDefaultRouteForRole } from '../lib/permissions';
+import { detectUrlTenantManipulation, routeFeatureKey } from '../lib/tenant';
 import { NAVIGATION_GROUPS } from '../config/navigation';
 import { LoginPage } from '../features/auth/LoginPage';
 import { AppShell } from '../components/layout/AppShell';
@@ -59,16 +60,18 @@ import { AccessDeniedView } from '../features/scaffold/AccessDeniedView';
 import { ScissorLoader } from '../components/ui/ScissorLoader';
 
 export const AppRouter: React.FC = () => {
-  const { user, session, isLoading } = useAuth();
+  const { user, session, tenant, hasFeature, isLoading } = useAuth();
   const { pathname, currentRoute, navigate } = useRouter();
+
+  const urlTamper = user && session ? detectUrlTenantManipulation(currentRoute, tenant?.slug || user.tenantSlug) : { blocked: false };
 
   // Root redirect logic
   useEffect(() => {
-    if (!isLoading && user && (pathname === '/' || pathname === '')) {
+    if (!isLoading && user && (pathname === '/' || pathname === '') && !urlTamper.blocked) {
       const defaultPath = getDefaultRouteForRole(user.role);
       navigate(defaultPath, { replace: true });
     }
-  }, [isLoading, user, pathname, navigate]);
+  }, [isLoading, user, pathname, navigate, urlTamper.blocked]);
 
   // Loading screen during auth initialization
   if (isLoading) {
@@ -86,7 +89,22 @@ export const AppRouter: React.FC = () => {
 
   // Helper to render main content
   const renderContent = () => {
-    // 1. Check authorization
+    // 0. Prevent cross-tenant switching or forged tenantId query parameters via URL manipulation
+    if (urlTamper.blocked) {
+      return <AccessDeniedView attemptedPath={currentRoute} reason={urlTamper.reason} />;
+    }
+
+    // 1. Check role & subscription feature authorization
+    const featureKey = routeFeatureKey(pathname);
+    if (featureKey && !hasFeature(featureKey)) {
+      return (
+        <AccessDeniedView
+          attemptedPath={pathname}
+          reason={`The '${featureKey}' module is not enabled on your salon subscription plan.`}
+        />
+      );
+    }
+
     const isAuthorized = canAccessRoute(user, pathname);
     if (!isAuthorized) {
       return <AccessDeniedView attemptedPath={pathname} />;

@@ -4,7 +4,7 @@
 // - API errors ({ error: { code, message } }) are thrown as Error(message) so existing UI
 //   error handling (err.message) keeps working unchanged.
 
-export const API_BASE_URL: string = import.meta.env.VITE_API_URL || '/api/v1';
+export const API_BASE_URL: string = import.meta.env?.VITE_API_URL || '/api/v1';
 
 export class ApiError extends Error {
   status: number;
@@ -25,6 +25,7 @@ type Query = Record<string, string | number | boolean | undefined | null>;
 interface RequestOptions {
   body?: unknown;
   query?: Query;
+  headers?: Record<string, string>;
   /** Money/stock writes: sends an Idempotency-Key so a retried request is never applied twice. */
   idempotencyKey?: string;
   /** Internal: prevents refresh loops. */
@@ -37,6 +38,26 @@ interface RequestOptions {
 
 const TOKEN_STORAGE_KEY = 'salonos_access_token';
 
+/**
+ * Extracts an opaque cache partition key from the active JWT purely to isolate
+ * browser in-memory GET responses across sessions/tenants. Never used for auth.
+ */
+const extractCachePartition = (token: string | null): string => {
+  if (!token) return 'anon';
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return 'anon';
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = JSON.parse(atob(normalized));
+    if (decoded?.tenantId && decoded?.sub) {
+      return `${String(decoded.tenantId)}:${String(decoded.sub)}`;
+    }
+  } catch {
+    /* ignore malformed token */
+  }
+  return 'auth';
+};
+
 let accessToken: string | null = (() => {
   try {
     return sessionStorage.getItem(TOKEN_STORAGE_KEY);
@@ -44,6 +65,7 @@ let accessToken: string | null = (() => {
     return null;
   }
 })();
+let sessionGeneration = 0;
 let refreshInFlight: Promise<boolean> | null = null;
 let onSessionExpired: (() => void) | null = null;
 
@@ -51,6 +73,7 @@ let onSessionExpired: (() => void) | null = null;
 // CLIENT-SIDE IN-MEMORY SWR (STALE-WHILE-REVALIDATE) API CACHE
 // Eliminates 1.5 - 2s page switching loading spinners by immediately returning
 // in-memory cached responses and silently revalidating in the background.
+// Cache entries are strictly partitioned by active session/tenant.
 // ============================================================================
 interface CacheEntry {
   data: any;
@@ -64,6 +87,7 @@ const MAX_CACHE_ENTRIES = 200;
 
 export const clearApiCache = (pathPrefix?: string) => {
   if (!pathPrefix) {
+    sessionGeneration += 1;
     GET_CACHE.clear();
     IN_FLIGHT_GETS.clear();
     return;
@@ -111,8 +135,10 @@ const buildUrl = (path: string, query?: Query) => {
 };
 
 /** Exchanges the refresh cookie for a new access token. Returns the raw session payload or null. */
-export const refreshSession = async (): Promise<any | null> => {
-  const res = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+export const refreshSession = async (tenantSlug?: string): Promise<any | null> => {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (tenantSlug) headers['X-Tenant-Slug'] = tenantSlug;
+  const res = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', headers, credentials: 'include' });
   if (!res.ok) return null;
   const json = await res.json();
   setAccessToken(json.data?.token ?? null);
@@ -132,7 +158,7 @@ const tryRefresh = async (): Promise<boolean> => {
 };
 
 async function fetchFromNetwork<T = any>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers || {}) };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
@@ -158,6 +184,13 @@ async function fetchFromNetwork<T = any>(method: string, path: string, opts: Req
   const json = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const err = json?.error;
+    if (
+      !path.startsWith('/auth/') &&
+      (res.status === 401 || err?.code === 'SESSION_NOT_ALLOWED' || err?.code === 'TENANT_SUSPENDED')
+    ) {
+      setAccessToken(null);
+      onSessionExpired?.();
+    }
     throw new ApiError(res.status, err?.code || 'HTTP_ERROR', err?.message || `Request failed (${res.status})`, err?.details);
   }
   if (res.status !== 204 && json === null) {
@@ -182,7 +215,9 @@ export async function apiRequest<T = any>(method: string, path: string, opts: Re
     return fetchFromNetwork<T>(method, path, opts);
   }
 
-  const cacheKey = buildUrl(path, opts.query);
+  const reqGen = sessionGeneration;
+  const partition = extractCachePartition(accessToken);
+  const cacheKey = `${partition}::${buildUrl(path, opts.query)}`;
   const now = Date.now();
 
   if (!opts.bypassCache) {
@@ -196,7 +231,9 @@ export async function apiRequest<T = any>(method: string, path: string, opts: Re
       if (isPastHalfTtl && !IN_FLIGHT_GETS.has(cacheKey)) {
         const bgPromise = fetchFromNetwork<T>('GET', path, { ...opts, bypassCache: true })
           .then((fresh) => {
-            GET_CACHE.set(cacheKey, { data: fresh, timestamp: Date.now() });
+            if (reqGen === sessionGeneration) {
+              GET_CACHE.set(cacheKey, { data: fresh, timestamp: Date.now() });
+            }
             return fresh;
           })
           .catch(() => cached.data)
@@ -214,10 +251,10 @@ export async function apiRequest<T = any>(method: string, path: string, opts: Re
     }
   }
 
-  // 3. Network Fetch: Populate in-memory cache
+  // 3. Network Fetch: Populate in-memory cache only if the same session generation is still active
   const networkPromise = fetchFromNetwork<T>('GET', path, opts)
     .then((fresh) => {
-      if (!opts.bypassCache) {
+      if (!opts.bypassCache && reqGen === sessionGeneration) {
         if (GET_CACHE.size >= MAX_CACHE_ENTRIES) {
           const oldest = GET_CACHE.keys().next().value;
           if (oldest) GET_CACHE.delete(oldest);
@@ -238,8 +275,8 @@ export async function apiRequest<T = any>(method: string, path: string, opts: Re
 }
 
 export const api = {
-  get:    <T = any>(path: string, query?: Query, opts?: { bypassCache?: boolean; ttl?: number }) => apiRequest<T>('GET', path, { query, ...opts }),
-  post:   <T = any>(path: string, body?: unknown, idempotencyKey?: string) => apiRequest<T>('POST', path, { body: body ?? {}, idempotencyKey }),
+  get:    <T = any>(path: string, query?: Query, opts?: { bypassCache?: boolean; ttl?: number; headers?: Record<string, string> }) => apiRequest<T>('GET', path, { query, ...opts }),
+  post:   <T = any>(path: string, body?: unknown, idempotencyKey?: string, headers?: Record<string, string>) => apiRequest<T>('POST', path, { body: body ?? {}, idempotencyKey, headers }),
   put:    <T = any>(path: string, body?: unknown) => apiRequest<T>('PUT', path, { body: body ?? {} }),
   patch:  <T = any>(path: string, body?: unknown) => apiRequest<T>('PATCH', path, { body: body ?? {} }),
   delete: <T = any>(path: string) => apiRequest<T>('DELETE', path),

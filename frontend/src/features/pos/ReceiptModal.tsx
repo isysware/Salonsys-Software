@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { Invoice, Branch } from '@/types/salon';
 import { formatCurrency } from '@/lib/formatters';
+import { useAuth } from '@/context/AuthContext';
 import { toast } from '@/context/ToastContext';
 import {
   Dialog,
@@ -56,6 +57,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   onNewSale,
   onRefund,
 }) => {
+  const { tenant } = useAuth();
+  const displayBrandName = branch?.name || tenant?.name || 'SalonOS';
+  const displayLogoUrl = branch?.logoUrl || tenant?.logoUrl;
   const receiptRef = useRef<HTMLDivElement>(null);
   const [isPromptingPhone, setIsPromptingPhone] = useState(false);
   const [inputPhone, setInputPhone] = useState('');
@@ -76,7 +80,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const fullWhatsAppMessage = useMemo(() => {
     if (!invoice) return '';
-    const branchTitle = (branch?.name || 'SALON & SPA').toUpperCase();
+    const branchTitle = (branch?.name || tenant?.name || 'SALONOS').toUpperCase();
     const branchAddress = branch?.address ? `Branch: ${branch.address}${branch?.city ? `, ${branch.city}` : ''}` : '';
     const branchPhone = branch?.phone ? `Contact: ${branch.phone}` : '';
 
@@ -148,7 +152,7 @@ Total Quoted Price: ${formatCurrency(invoice.total)}${discounts}
 ================================
 * Advance payment installment received with thanks.
 * Please settle remaining balance on the event date.
-Thank you for choosing ${branch?.name || 'Salon SAAS'}!`;
+Thank you for choosing ${displayBrandName}!`;
       }
 
       return `${headerLines}
@@ -168,7 +172,7 @@ Total Quoted Price: ${formatCurrency(invoice.total)}${discounts}
 ================================
 * Advance payment received with thanks.
 * Please settle remaining balance on the event date.
-Thank you for choosing ${branch?.name || 'Salon SAAS'}!`;
+Thank you for choosing ${displayBrandName}!`;
     }
 
     const hasAdvance = Boolean(invoice.advanceAdjusted && invoice.advanceAdjusted > 0);
@@ -194,7 +198,7 @@ Gross Subtotal: ${formatCurrency(invoice.subtotal)}${discounts}${netSales}${tax}
 ================================
 Thank you for your visit!
 Powered by Isysware Software Solutions`;
-  }, [invoice, branch]);
+  }, [invoice, branch, tenant?.name]);
 
   const handleSendWhatsAppPdf = async (targetPhone: string) => {
     if (!invoice) return;
@@ -211,6 +215,7 @@ Powered by Isysware Software Solutions`;
         invoice,
         branch,
         targetPhone: cleanPhone,
+        tenantName: tenant?.name,
       });
 
       if (res.sharedDirectly) {
@@ -243,7 +248,7 @@ Powered by Isysware Software Solutions`;
     if (!invoice) return;
     setIsGeneratingPdf(true);
     try {
-      const fileName = await downloadReceiptPdf(invoice, branch);
+      const fileName = await downloadReceiptPdf(invoice, branch, undefined, tenant?.name);
       toast.success(`Downloaded ${fileName}`);
     } catch (err: any) {
       toast.error(err.message || 'Failed to download receipt PDF.');
@@ -261,7 +266,7 @@ Powered by Isysware Software Solutions`;
 
   const handlePrint = () => {
     if (!invoice) return;
-    printThermalReceipt(invoice, branch);
+    printThermalReceipt(invoice, branch, tenant?.name);
   };
 
   if (!isOpen || !invoice) return null;
@@ -396,24 +401,28 @@ Powered by Isysware Software Solutions`;
 
             {/* Header Brand */}
             <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-300">
-              {branch?.logoUrl ? (
+              {displayLogoUrl ? (
                 <div className="flex justify-center mb-1.5">
                   <img
-                    src={branch.logoUrl}
-                    alt={branch.name}
+                    src={displayLogoUrl}
+                    alt={displayBrandName}
                     className="h-12 max-w-[160px] object-contain"
                   />
                 </div>
               ) : (
                 <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#9D2558] text-white font-bold text-xs mb-1">
-                  {(branch?.name || 'iS').slice(0, 2).toUpperCase()}
+                  {displayBrandName.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <h2 className="font-bold text-sm tracking-tight text-slate-900">
-                {branch?.name || 'Salon & Spa'}
+                {displayBrandName}
               </h2>
-              <p className="text-[11px] text-slate-500">{branch?.address}, {branch?.city}</p>
-              <p className="text-[11px] text-slate-500">Tel: {branch?.phone || '+92 42 3578-9101'}</p>
+              {(branch?.address || branch?.city) && (
+                <p className="text-[11px] text-slate-500">
+                  {[branch?.address, branch?.city].filter(Boolean).join(', ')}
+                </p>
+              )}
+              {branch?.phone && <p className="text-[11px] text-slate-500">Tel: {branch.phone}</p>}
               {branch?.taxRegistrationNumber && (
                 <div className="pt-0.5 text-[10px] text-slate-500 font-mono">
                   <span className="text-slate-400 font-sans">
@@ -587,7 +596,7 @@ Powered by Isysware Software Solutions`;
                     : '* Advance payment receipt. Remaining balance payable on event date.'}
                 </p>
               )}
-              <p>Thank you for choosing {branch?.name || 'Salon SAAS'}!</p>
+              <p>Thank you for choosing {displayBrandName}!</p>
               <p className="font-mono text-[9px] text-slate-400">Powered by Isysware Software Solutions</p>
             </div>
           </div>

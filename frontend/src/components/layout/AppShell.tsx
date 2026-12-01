@@ -3,6 +3,8 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { MobileDrawer } from './MobileDrawer';
 import { useRouter } from '../../context/RouterContext';
+import { useAuth } from '../../context/AuthContext';
+import { AlertTriangle } from 'lucide-react';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -12,6 +14,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const { pathname } = useRouter();
+  const { subscriptionNotice } = useAuth();
 
   // Generate dynamic breadcrumbs based on pathname
   const generateBreadcrumbs = () => {
@@ -82,6 +85,21 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           onOpenMobileDrawer={() => setIsMobileDrawerOpen(true)}
           breadcrumbs={generateBreadcrumbs()}
         />
+
+        {subscriptionNotice && (
+          <div
+            role="status"
+            className={`px-4 sm:px-6 py-2 text-xs font-medium flex items-center gap-2 border-b ${
+              subscriptionNotice.severity === 'error'
+                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                : 'bg-amber-50 text-amber-900 border-amber-200'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-semibold">{subscriptionNotice.title}:</span>
+            <span>{subscriptionNotice.message}</span>
+          </div>
+        )}
 
         <main className={`flex-1 w-full min-w-0 max-w-full bg-transparent relative ${pathname === '/pos' ? 'p-2 sm:p-2.5 min-h-0 flex flex-col overflow-hidden' : 'px-3 sm:px-5 lg:px-6 py-3 sm:py-5 overflow-x-hidden'}`}>
           {children}

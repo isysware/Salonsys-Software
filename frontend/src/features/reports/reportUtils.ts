@@ -1,4 +1,5 @@
 // Shared helpers for the read-only spec reports (spec §1 universal controls, §8.2 export rules).
+import { authService } from '@/services';
 
 export const formatSignedPKR = (amount: number) => (Number(amount) || 0).toLocaleString('en-US', {
   minimumFractionDigits: 2,
@@ -105,6 +106,7 @@ export const printReportWindow = ({
   headers,
   rows,
   totals,
+  brandName,
 }: {
   title: string;
   subtitle?: string;
@@ -112,7 +114,13 @@ export const printReportWindow = ({
   headers: string[];
   rows: (string | number | null | undefined)[][];
   totals?: (string | number | null | undefined)[];
+  brandName?: string;
 }) => {
+  const activeBrand =
+    brandName ||
+    authService.getCurrentSession()?.tenant?.name ||
+    authService.getCurrentSession()?.user?.tenantName ||
+    'SalonOS';
   const printWin = window.open('', '_blank');
   if (!printWin) {
     window.print();
@@ -168,7 +176,7 @@ export const printReportWindow = ({
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${title} - SalonOS</title>
+  <title>${title} - ${activeBrand}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     @media print {
@@ -182,7 +190,7 @@ export const printReportWindow = ({
 <body>
   <div style="border-bottom: 2px solid #9D2558; padding-bottom: 8px; margin-bottom: 12px; display:flex; justify-content:space-between; align-items:flex-end;">
     <div>
-      <h1 style="margin:0;font-size:20px;color:#9D2558;">SalonOS — ${title}</h1>
+      <h1 style="margin:0;font-size:20px;color:#9D2558;">${activeBrand} — ${title}</h1>
       ${subtitle ? `<p style="margin:3px 0 0;font-size:12px;color:#64748b;">${subtitle}</p>` : ''}
     </div>
     <div style="font-size:11px;color:#64748b;text-align:right;">

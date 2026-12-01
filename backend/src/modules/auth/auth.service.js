@@ -1,12 +1,12 @@
 // src/modules/auth/auth.service.js
 // All authentication business logic — credential checks, session eligibility, token rotation.
 
-import bcrypt        from 'bcrypt';
-import jwt           from 'jsonwebtoken';
-import crypto        from 'crypto';
-import prisma        from '../../config/prisma.js';
-import { env }       from '../../config/env.js';
-import { auditLog }  from '../../lib/audit.js';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
+import prisma from '../../config/prisma.js';
+import { env } from '../../config/env.js';
+import { auditLog } from '../../lib/audit.js';
 import { runWithoutTenantScope } from '../../lib/tenantContext.js';
 import { unauthorized, forbidden, badRequest } from '../../lib/AppError.js';
 
@@ -18,9 +18,9 @@ const BLOCKED_SUBSCRIPTION_STATUSES = new Set(['SUSPENDED', 'CANCELLED', 'EXPIRE
 
 const PORTAL_NAMES = {
   SUPER_ADMIN: 'Super Administrator',
-  ADMIN:       'Branch Administrator',
-  ACCOUNTANT:  'Sales and Billing',
-  STAFF:       'Staff / Stylist',
+  ADMIN: 'Branch Administrator',
+  ACCOUNTANT: 'Sales and Billing',
+  STAFF: 'Staff / Stylist',
 };
 
 // ── Token helpers ────────────────────────────────────────────────────────────
@@ -41,10 +41,10 @@ const hashToken = (token) => crypto.createHash('sha256').update(token).digest('h
 export const REFRESH_COOKIE = 'refreshToken';
 export const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure:   env.nodeEnv === 'production',
+  secure: env.nodeEnv === 'production',
   sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
-  maxAge:   REFRESH_TTL_MS,
-  path:     '/',
+  maxAge: REFRESH_TTL_MS,
+  path: '/',
 };
 
 const userInclude = {
@@ -56,26 +56,104 @@ const userInclude = {
       status: true,
       isActive: true,
       customDomain: true,
-      entitlement: { select: { subscriptionStatus: true } },
+      city: true,
+      country: true,
+      timezone: true,
+      currency: true,
+      logoUrl: true,
+      brandPrimaryColor: true,
+      suspensionReason: true,
+      entitlement: {
+        select: {
+          planCode: true,
+          planName: true,
+          subscriptionStatus: true,
+          maxBranches: true,
+          maxUsers: true,
+          maxStaff: true,
+          enabledFeatures: true,
+          trialEndsAt: true,
+          subscriptionStartsAt: true,
+          subscriptionEndsAt: true,
+          graceEndsAt: true,
+        },
+      },
     },
   },
   branch: { select: { tenantId: true, name: true, isActive: true } },
-  staff:  true,
+  staff: true,
 };
 
-export const resolveRequestedTenant = async ({ tenantSlug, host }) => {
-  tenantSlug ||= process.env.DEFAULT_TENANT_SLUG;
+const toPublicTenantBranding = (tenant, entitlement, extra = {}) => ({
+  resolved:           Boolean(tenant),
+  name:               tenant?.name || 'SalonOS',
+  slug:               tenant?.slug || null,
+  status:             tenant?.status || 'ACTIVE',
+  isActive:           tenant ? Boolean(tenant.isActive) : true,
+  subscriptionStatus: entitlement?.subscriptionStatus || null,
+  city:               tenant?.city || null,
+  country:            tenant?.country || null,
+  logoUrl:            tenant?.logoUrl || null,
+  brandPrimaryColor:  tenant?.brandPrimaryColor || null,
+  suspensionReason:   tenant?.suspensionReason || null,
+  ...extra,
+});
+
+export const getPublicTenantContext = async ({ tenantSlug, host } = {}) => {
+  return runWithoutTenantScope(async () => {
+    const { requested, tenant } = await resolveRequestedTenant({ tenantSlug, host });
+    if (requested && !tenant) {
+      return toPublicTenantBranding(null, null, { notFound: true, slug: String(tenantSlug || '').trim().toLowerCase() || null });
+    }
+    if (tenant) {
+      const full = await prisma.tenant.findUnique({
+        where: { id: tenant.id },
+        select: {
+          name: true,
+          slug: true,
+          status: true,
+          isActive: true,
+          city: true,
+          country: true,
+          logoUrl: true,
+          brandPrimaryColor: true,
+          suspensionReason: true,
+          entitlement: { select: { subscriptionStatus: true } },
+        },
+      });
+      return toPublicTenantBranding(full, full?.entitlement);
+    }
+
+    const total = await prisma.tenant.count();
+    if (total === 1) {
+      const single = await prisma.tenant.findFirst({
+        select: {
+          name: true,
+          slug: true,
+          status: true,
+          isActive: true,
+          city: true,
+          country: true,
+          logoUrl: true,
+          brandPrimaryColor: true,
+          suspensionReason: true,
+          entitlement: { select: { subscriptionStatus: true } },
+        },
+      });
+      return toPublicTenantBranding(single, single?.entitlement, { defaultSingleTenant: true });
+    }
+
+    return toPublicTenantBranding(null, null);
+  });
+};
+
+const resolveRequestedTenant = async ({ tenantSlug, host }) => {
   if (tenantSlug) {
     const slug = String(tenantSlug).trim().toLowerCase();
     const tenant = await prisma.tenant.findUnique({ where: { slug } });
     return { requested: true, tenant };
   }
   const hostname = String(host || '').split(':')[0].trim().toLowerCase();
-  const baseDomain = process.env.TENANT_BASE_DOMAIN?.trim().toLowerCase();
-  if (baseDomain && hostname.endsWith('.' + baseDomain)) {
-    const slug = hostname.slice(0, -(baseDomain.length + 1));
-    return { requested: true, tenant: await prisma.tenant.findUnique({ where: { slug } }) };
-  }
   if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('[')) {
     return { requested: false, tenant: null };
   }
@@ -134,7 +212,7 @@ export const login = async ({ identifier, password, portal, tenantSlug, host }, 
   return runWithoutTenantScope(async () => {
     const { requested, tenant: requestedTenant } = await resolveRequestedTenant({ tenantSlug, host });
     const user = await prisma.user.findFirst({
-      where:   { OR: [{ email: identifier }, { id: identifier }] },
+      where: { OR: [{ email: identifier }, { id: identifier }] },
       include: userInclude,
     });
 
@@ -155,7 +233,7 @@ export const login = async ({ identifier, password, portal, tenantSlug, host }, 
       throw forbidden(
         'PORTAL_MISMATCH',
         `Portal Mismatch: The account '${user.email}' is designated as a ${PORTAL_NAMES[user.role]}. ` +
-          `You selected the ${PORTAL_NAMES[portal]} portal. Please switch to the ${PORTAL_NAMES[user.role]} portal.`
+        `You selected the ${PORTAL_NAMES[portal]} portal. Please switch to the ${PORTAL_NAMES[user.role]} portal.`
       );
     }
 
@@ -180,7 +258,7 @@ export const login = async ({ identifier, password, portal, tenantSlug, host }, 
 };
 
 /** Refresh — validates tenant membership + status, rotates refresh token, and returns a new access token. */
-export const refresh = async (cookieToken, res, { tenantSlug, host } = {}) => {
+export const refresh = async (cookieToken, res, { tenantSlug } = {}) => {
   if (!cookieToken) throw unauthorized('MISSING_TOKEN', 'Refresh token required');
 
   let payload;
@@ -191,15 +269,13 @@ export const refresh = async (cookieToken, res, { tenantSlug, host } = {}) => {
   }
 
   return runWithoutTenantScope(async () => {
-    const requestedContext = await resolveRequestedTenant({ tenantSlug, host });
     const stored = await prisma.refreshToken.findFirst({
       where: { userId: payload.sub, tokenHash: hashToken(cookieToken), revokedAt: null, expiresAt: { gt: new Date() } },
     });
     if (!stored) throw unauthorized('TOKEN_REUSE', 'Refresh token already used or revoked');
 
     const user = await prisma.user.findUnique({ where: { id: payload.sub }, include: userInclude });
-    if (requestedContext.requested && requestedContext.tenant?.id !== user?.tenantId) throw unauthorized('TENANT_MISMATCH', 'Invalid salon session context.');
-    if (!payload.tenantId || user?.tenantId !== payload.tenantId) {
+    if (payload.tenantId && user?.tenantId !== payload.tenantId) {
       throw unauthorized('TENANT_MISMATCH', 'Session tenant mismatch');
     }
     if (tenantSlug && user?.tenant?.slug && user.tenant.slug !== String(tenantSlug).trim().toLowerCase()) {
@@ -210,8 +286,7 @@ export const refresh = async (cookieToken, res, { tenantSlug, host } = {}) => {
     if (blocked) throw unauthorized('SESSION_NOT_ALLOWED', blocked);
 
     await prisma.$transaction(async (tx) => {
-      const consumed = await tx.refreshToken.updateMany({ where: { id: stored.id, revokedAt: null }, data: { revokedAt: new Date() } });
-      if (consumed.count !== 1) throw unauthorized('TOKEN_REUSE', 'Refresh token already used or revoked');
+      await tx.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
       await issueRefreshToken(tx, user, res);
     });
 
@@ -222,10 +297,10 @@ export const refresh = async (cookieToken, res, { tenantSlug, host } = {}) => {
 /** Logout — revokes the refresh token from the cookie. */
 export const logout = async (cookieToken) => {
   if (!cookieToken) return;
-  await runWithoutTenantScope(() => prisma.refreshToken.updateMany({
+  await prisma.refreshToken.updateMany({
     where: { tokenHash: hashToken(cookieToken), revokedAt: null },
-    data:  { revokedAt: new Date() },
-  }));
+    data: { revokedAt: new Date() },
+  });
 };
 
 /** Current user (me). */
@@ -259,7 +334,7 @@ export const forgotPassword = async ({ identifier }) => ({
 export const resetPassword = async ({ token, password }) => {
   return runWithoutTenantScope(async () => {
     const record = await prisma.passwordResetToken.findFirst({
-      where:   { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: new Date() } },
+      where: { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: new Date() } },
       include: { user: true },
     });
     if (!record) throw badRequest('INVALID_RESET_TOKEN', 'Reset token is invalid or has expired');

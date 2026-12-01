@@ -45,8 +45,8 @@ export function getPaymentMethodSummary(invoice: Invoice): string {
   return invoice.amountPaid > 0 ? 'Cash' : 'Unpaid';
 }
 
-export function generateThermalReceiptHtml(invoice: Invoice, branch: Branch | null): string {
-  const branchName = (branch?.name || 'SALON SAAS & SPA').toUpperCase();
+export function generateThermalReceiptHtml(invoice: Invoice, branch: Branch | null, tenantName?: string | null): string {
+  const branchName = (branch?.name || tenantName || 'SALONOS').toUpperCase();
   const branchAddress = branch?.address ? `${branch.address}${branch?.city ? `, ${branch.city}` : ''}` : 'Salon & Spa';
   const branchPhone = branch?.phone ? `Tel: ${branch.phone}` : '';
   const taxReg = branch?.taxRegistrationNumber
@@ -262,9 +262,9 @@ function escapeHtml(str: string | undefined | null): string {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
-export function printThermalReceipt(invoice: Invoice, branch: Branch | null): void {
+export function printThermalReceipt(invoice: Invoice, branch: Branch | null, tenantName?: string | null): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const htmlContent = generateThermalReceiptHtml(invoice, branch);
+  const htmlContent = generateThermalReceiptHtml(invoice, branch, tenantName);
   const existingFrame = document.getElementById('pos-thermal-print-frame');
   if (existingFrame && existingFrame.parentNode) existingFrame.parentNode.removeChild(existingFrame);
 
@@ -290,7 +290,8 @@ export function printThermalReceipt(invoice: Invoice, branch: Branch | null): vo
 export async function generateReceiptPdf(
   invoiceOrElement: Invoice | HTMLElement,
   branchOrInvoiceNo?: Branch | null | string,
-  maybeInvoice?: Invoice
+  maybeInvoice?: Invoice,
+  tenantName?: string | null
 ): Promise<GeneratedReceipt> {
   let invoice: Invoice;
   let branch: Branch | null = null;
@@ -306,7 +307,7 @@ export async function generateReceiptPdf(
 
   const safeInvoiceNo = (invoice.invoiceNumber || 'INV').replace(/[^a-zA-Z0-9_-]/g, '_');
   const fileName = `Receipt-${safeInvoiceNo}.pdf`;
-  const branchName = (branch?.name || 'SALON SAAS & SPA').toUpperCase();
+  const branchName = (branch?.name || tenantName || 'SALONOS').toUpperCase();
   const branchAddress = branch?.address ? `${branch.address}${branch?.city ? `, ${branch.city}` : ''}` : 'Salon & Spa';
   const branchPhone = branch?.phone ? `Tel: ${branch.phone}` : '';
   const taxReg = branch?.taxRegistrationNumber ? `${branch.taxAuthority || 'Tax Reg'}: ${branch.taxRegistrationNumber}` : '';
@@ -429,8 +430,13 @@ export async function generateReceiptPdf(
   return { pdf, blob, file, dataUrl, fileName };
 }
 
-export async function downloadReceiptPdf(invoiceOrElement: Invoice | HTMLElement, branchOrInvoiceNo?: Branch | null | string, maybeInvoice?: Invoice): Promise<string> {
-  const generated = await generateReceiptPdf(invoiceOrElement, branchOrInvoiceNo, maybeInvoice);
+export async function downloadReceiptPdf(
+  invoiceOrElement: Invoice | HTMLElement,
+  branchOrInvoiceNo?: Branch | null | string,
+  maybeInvoice?: Invoice,
+  tenantName?: string | null
+): Promise<string> {
+  const generated = await generateReceiptPdf(invoiceOrElement, branchOrInvoiceNo, maybeInvoice, tenantName);
   generated.pdf.save(generated.fileName);
   return generated.fileName;
 }
@@ -439,12 +445,22 @@ export interface ShareWhatsAppResult {
   sharedDirectly: boolean; downloaded: boolean; fileName: string; phone: string; file: File;
 }
 
-export async function shareReceiptPdfViaWhatsApp({ invoice, branch, targetPhone }: { invoice: Invoice; branch: Branch | null; targetPhone: string; }): Promise<ShareWhatsAppResult> {
+export async function shareReceiptPdfViaWhatsApp({
+  invoice,
+  branch,
+  targetPhone,
+  tenantName,
+}: {
+  invoice: Invoice;
+  branch: Branch | null;
+  targetPhone: string;
+  tenantName?: string | null;
+}): Promise<ShareWhatsAppResult> {
   const cleanPhone = getCleanWhatsAppPhone(targetPhone);
   if (!cleanPhone) throw new Error('Please enter a valid customer WhatsApp number.');
-  const generated = await generateReceiptPdf(invoice, branch);
+  const generated = await generateReceiptPdf(invoice, branch, undefined, tenantName);
   generated.pdf.save(generated.fileName);
-  const branchName = (branch?.name || 'SALON SAAS & SPA').toUpperCase();
+  const branchName = (branch?.name || tenantName || 'SALONOS').toUpperCase();
   const methodSummary = getPaymentMethodSummary(invoice);
   const isBkg = Boolean(invoice.isBookingInvoice || invoice.invoiceNumber?.startsWith('BKG'));
   const summaryText = isBkg

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Booking } from '@/types/booking';
 import { Branch } from '@/types/salon';
+import { useAuth } from '@/context/AuthContext';
 import { formatCurrency } from '@/lib/formatters';
 import {
   Dialog,
@@ -60,6 +61,7 @@ export const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
   onStartService,
   onOpenInvoice,
 }) => {
+  const { tenant } = useAuth();
   if (!booking) return null;
 
   const isBilled = Boolean(booking.linkedInvoiceId || booking.linkedInvoiceNumber);
@@ -164,7 +166,7 @@ export const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
               <div className="flex items-center gap-2 text-slate-600">
                 <Building2 className="w-4 h-4 text-[#9D2558]" />
                 <span>
-                  Branch: <strong className="text-slate-900">{branch?.name || 'Salon SAAS'}</strong>
+                  Branch: <strong className="text-slate-900">{branch?.name || tenant?.name || 'SalonOS'}</strong>
                 </span>
               </div>
             </div>

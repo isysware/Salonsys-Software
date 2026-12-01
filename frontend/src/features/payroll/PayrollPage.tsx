@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { salonService } from '../../services';
+import { getScopedStorageKey } from '../../lib/tenant';
 import {
   PayrollRun,
   PayrollRunType,
@@ -123,15 +124,22 @@ export const PayrollPage: React.FC<PayrollPageProps> = ({ mode = 'GENERATE' }) =
     }
   };
 
-  const initialStoredMonth = getStored('salonos_payroll_month', initialMonth);
-  const initialStoredYear = getStored('salonos_payroll_year', initialStoredMonth.slice(0, 4) || '2026');
-  const initialStoredMonthNum = getStored('salonos_payroll_month_num', initialStoredMonth.slice(5, 7) || '11');
-  const initialStoredBranch = getStored(
-    'salonos_payroll_branch',
-    user.role === 'SUPER_ADMIN' ? (activeBranchId || user.branchId || allBranches[0]?.id || '') : (user.branchId || activeBranchId || '')
-  );
+  const branchStorageKey = getScopedStorageKey('salonos_payroll_branch', user);
+  const monthStorageKey = getScopedStorageKey('salonos_payroll_month', user);
+  const yearStorageKey = getScopedStorageKey('salonos_payroll_year', user);
+  const monthNumStorageKey = getScopedStorageKey('salonos_payroll_month_num', user);
 
-  // Filters with session persistence across mode/page switches
+  const initialStoredMonth = getStored(monthStorageKey, initialMonth);
+  const initialStoredYear = getStored(yearStorageKey, initialStoredMonth.slice(0, 4) || '2026');
+  const initialStoredMonthNum = getStored(monthNumStorageKey, initialStoredMonth.slice(5, 7) || '11');
+  const rawStoredBranch = getStored(branchStorageKey, '');
+  const validStoredBranch = rawStoredBranch && allBranches.some((b) => b.id === rawStoredBranch) ? rawStoredBranch : '';
+  const initialStoredBranch =
+    user.role === 'SUPER_ADMIN'
+      ? (validStoredBranch || (activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : '') || allBranches[0]?.id || '')
+      : (user.branchId || (activeBranchId !== 'ALL' ? activeBranchId : '') || '');
+
+  // Filters with tenant-partitioned session persistence across mode/page switches
   const [selectedBranchId, setSelectedBranchId] = useState<string>(initialStoredBranch);
   const [selectedMonth, setSelectedMonth] = useState<string>(initialStoredMonth);
   const [selectedMonthNum, setSelectedMonthNum] = useState<string>(initialStoredMonthNum);
@@ -139,7 +147,7 @@ export const PayrollPage: React.FC<PayrollPageProps> = ({ mode = 'GENERATE' }) =
 
   const updateSelectedBranch = (branchId: string) => {
     setSelectedBranchId(branchId);
-    try { sessionStorage.setItem('salonos_payroll_branch', branchId); } catch {}
+    try { sessionStorage.setItem(branchStorageKey, branchId); } catch {}
   };
 
   const updateSelectedMonth = (year: string, monthNum: string) => {
@@ -148,9 +156,9 @@ export const PayrollPage: React.FC<PayrollPageProps> = ({ mode = 'GENERATE' }) =
     setSelectedMonthNum(monthNum);
     setSelectedMonth(m);
     try {
-      sessionStorage.setItem('salonos_payroll_year', year);
-      sessionStorage.setItem('salonos_payroll_month_num', monthNum);
-      sessionStorage.setItem('salonos_payroll_month', m);
+      sessionStorage.setItem(yearStorageKey, year);
+      sessionStorage.setItem(monthNumStorageKey, monthNum);
+      sessionStorage.setItem(monthStorageKey, m);
     } catch {}
   };
   const [salaryAdvances, setSalaryAdvances] = useState<SalaryAdvance[]>([]);

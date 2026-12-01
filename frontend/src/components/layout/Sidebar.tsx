@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { NAVIGATION_GROUPS } from '../../config/navigation';
 import { getDefaultRouteForRole } from '../../lib/permissions';
+import { routeFeatureKey } from '../../lib/tenant';
 import { NavIcon } from './NavIcon';
 import { Scissors, ChevronDown, Sparkles, LogOut } from 'lucide-react';
 
@@ -43,17 +44,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
   className = '',
   onNavigate,
 }) => {
-  const { user, allBranches, activeBranchId, logout } = useAuth();
+  const { user, tenant, hasFeature, allBranches, activeBranchId, logout } = useAuth();
   const { pathname, navigate } = useRouter();
   const [expandedMenus, setExpandedMenus] = React.useState<Record<string, boolean>>({});
 
   const branchList = Array.isArray(allBranches) ? allBranches : [];
-  const currentBranch =
-    branchList.find((b) => b.id === (user?.role === 'SUPER_ADMIN' && activeBranchId !== 'ALL' ? activeBranchId : user?.branchId)) ||
-    branchList[0];
+  const isConsolidatedView = user?.role === 'SUPER_ADMIN' && activeBranchId === 'ALL';
+  const currentBranch = isConsolidatedView
+    ? undefined
+    : branchList.find((b) => b.id === (user?.role === 'SUPER_ADMIN' ? activeBranchId : user?.branchId)) || branchList[0];
 
-  const brandName = currentBranch?.name || user?.branchName || 'SalonOS';
-  const logoUrl = currentBranch?.logoUrl;
+  const brandName = isConsolidatedView
+    ? (tenant?.name || user?.tenantName || branchList[0]?.name || 'SalonOS')
+    : (currentBranch?.name || tenant?.name || user?.branchName || user?.tenantName || 'SalonOS');
+  const logoUrl = isConsolidatedView
+    ? (tenant?.logoUrl || branchList[0]?.logoUrl)
+    : (currentBranch?.logoUrl || tenant?.logoUrl);
+  const brandSubtitle = isConsolidatedView
+    ? (tenant?.city ? `${tenant.city} · All Branches` : 'Multi-Branch Suite')
+    : (currentBranch?.city ? `${currentBranch.city} Branch` : (tenant?.name || 'Management System'));
 
   const toggleSubMenu = (itemId: string, defaultOpen: boolean) => {
     setExpandedMenus((prev) => ({
@@ -64,15 +73,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   if (!user) return null;
 
-  // Filter groups and children that the current user has permission to see
+  // Filter groups and children that the current user and tenant plan have permission to see
   const visibleGroups = NAVIGATION_GROUPS.map((group) => {
     if (!group.allowedRoles.includes(user.role)) return null;
+    const isEnabled = (href: string) => {
+      const f = routeFeatureKey(href);
+      return !f || hasFeature(f);
+    };
     const visibleItems = group.items
-      .filter((item) => item.allowedRoles.includes(user.role))
+      .filter((item) => item.allowedRoles.includes(user.role) && isEnabled(item.href))
       .map((item) => ({
         ...item,
         children: item.children
-          ? item.children.filter((child) => child.allowedRoles.includes(user.role))
+          ? item.children.filter((child) => child.allowedRoles.includes(user.role) && isEnabled(child.href))
           : undefined,
       }))
       .filter((item) => !item.children || item.children.length > 0);
@@ -191,7 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="mt-0.5">
               <p className="text-[11px] text-[#78616C] font-medium truncate">
-                {currentBranch?.city ? `${currentBranch.city} Branch` : 'Management System'}
+                {brandSubtitle}
               </p>
             </div>
           </div>

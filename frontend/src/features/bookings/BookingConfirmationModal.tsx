@@ -24,6 +24,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { toast } from '@/context/ToastContext';
+import { useAuth } from '@/context/AuthContext';
 import { formatCurrency, normalizePhoneDigits } from '@/lib/formatters';
 
 interface BookingConfirmationModalProps {
@@ -41,11 +42,12 @@ export const BookingConfirmationModal: React.FC<BookingConfirmationModalProps> =
   branch,
   onPrintReceipt,
 }) => {
+  const { tenant } = useAuth();
   const [copied, setCopied] = useState<boolean>(false);
 
   const fullMessageText = useMemo(() => {
     if (!booking) return '';
-    const bName = branch?.name || 'Salon SAAS';
+    const bName = branch?.name || tenant?.name || 'SalonOS';
     const bPhone = branch?.phone ? `\nBranch Contact: ${branch.phone}` : '';
     const servicesList = booking.items.map(i => i.name).filter(Boolean).join(', ') || 'Bridal/Groom Services';
     const advance = booking.advancePaid || (booking.payments && booking.payments.length > 0 ? booking.payments.reduce((s, p) => s + (p.isRefund ? -p.amount : p.amount), 0) : 0);
@@ -71,7 +73,7 @@ Services: ${servicesList}
 ${financeLines}${bPhone}
 
 We look forward to serving you!`;
-  }, [booking, branch]);
+  }, [booking, branch, tenant?.name]);
 
   const handleCopy = () => {
     if (!booking) return;
@@ -166,7 +168,7 @@ We look forward to serving you!`;
                   Dear {booking.clientName},
                 </p>
                 <p className="text-slate-600 text-[11px] leading-relaxed">
-                  Your reservation at <strong className="text-slate-900">{branch?.name || 'Salon SAAS'}</strong> is confirmed!
+                  Your reservation at <strong className="text-slate-900">{branch?.name || tenant?.name || 'SalonOS'}</strong> is confirmed!
                 </p>
               </div>
 

@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from '@/context/RouterContext';
-import { PortalType } from '@/types/auth';
+import { authService } from '@/services';
+import { PortalType, PublicTenantContext } from '@/types/auth';
 import { getDefaultRouteForRole } from '@/lib/permissions';
+import { extractUrlTenantSlug, getTenantStatusNotice } from '@/lib/tenant';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -37,8 +39,10 @@ export const LoginPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
+  const [tenantContext, setTenantContext] = useState<PublicTenantContext | null>(null);
+  const urlTenantSlug = extractUrlTenantSlug();
 
-  // Restore remembered identifier on mount
+  // Restore remembered identifier and resolve public salon branding on mount
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const remembered = localStorage.getItem('isysware_salon_remembered_id');
@@ -47,7 +51,23 @@ export const LoginPage: React.FC = () => {
         setRememberMe(true);
       }
     }
-  }, []);
+    let active = true;
+    authService
+      .getTenantContext(urlTenantSlug)
+      .then((ctx) => {
+        if (active && ctx) setTenantContext(ctx);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [urlTenantSlug]);
+
+  const tenantNotice = getTenantStatusNotice(tenantContext);
+  const brandTitle = tenantContext?.resolved && tenantContext.name ? tenantContext.name : 'SalonOS';
+  const brandLocation = tenantContext?.city
+    ? `${tenantContext.city}${tenantContext.country ? `, ${tenantContext.country}` : ''}`
+    : 'Luxury Enterprise Salon Suite';
 
   const handlePortalChange = (newPortal: string) => {
     setSelectedPortal(newPortal as PortalType);
@@ -78,6 +98,7 @@ export const LoginPage: React.FC = () => {
         identifier: identifier.trim(),
         password,
         rememberMe,
+        ...(urlTenantSlug ? { tenantSlug: urlTenantSlug } : {}),
       });
 
       toast.success('Signed in successfully!');
@@ -117,17 +138,23 @@ export const LoginPage: React.FC = () => {
         {/* Top Brand Lockup */}
         <div className="relative z-10">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shadow-[0_8px_25px_rgba(0,0,0,0.2)]">
-              <Scissors className="w-5 h-5 text-white transform -rotate-45" />
-            </div>
+            {tenantContext?.logoUrl ? (
+              <div className="w-11 h-11 rounded-2xl bg-white/95 border border-white/40 flex items-center justify-center p-1.5 shadow-[0_8px_25px_rgba(0,0,0,0.2)] overflow-hidden">
+                <img src={tenantContext.logoUrl} alt={brandTitle} className="w-full h-full object-contain" />
+              </div>
+            ) : (
+              <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shadow-[0_8px_25px_rgba(0,0,0,0.2)]">
+                <Scissors className="w-5 h-5 text-white transform -rotate-45" />
+              </div>
+            )}
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xl font-bold tracking-tight text-white">Salon SAAS</span>
+                <span className="text-xl font-bold tracking-tight text-white">{brandTitle}</span>
                 <span className="text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/20 font-semibold text-white border border-white/20">
                   SalonOS
                 </span>
               </div>
-              <p className="text-[11px] text-[#FCE8EC] font-medium mt-0.5">Luxury Enterprise Salon Suite</p>
+              <p className="text-[11px] text-[#FCE8EC] font-medium mt-0.5">{brandLocation}</p>
             </div>
           </div>
         </div>
@@ -189,7 +216,7 @@ export const LoginPage: React.FC = () => {
 
         {/* Brand Footer */}
         <div className="relative z-10 pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#FCE8EC]/80">
-          <p>© 2026 Salon SAAS. All rights reserved.</p>
+          <p>© 2026 {brandTitle}. All rights reserved.</p>
           <p className="font-medium text-white/90">Powered by iSysware Enterprise</p>
         </div>
       </div>
@@ -198,16 +225,44 @@ export const LoginPage: React.FC = () => {
       <div className="w-full lg:w-[42%] xl:w-[38%] bg-white/80 p-6 sm:p-10 lg:p-12 xl:p-14 flex flex-col justify-between border-l border-white/90 shadow-[0_20px_60px_rgba(35,21,29,0.04)] min-h-screen overflow-y-auto z-10">
         <div className="w-full max-w-md mx-auto my-auto py-6 sm:py-8">
           {/* Header */}
+          {/* Header */}
           <div className="mb-6">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDF2F5] text-[#B82E69] text-xs font-semibold mb-3 border border-[#B82E69]/15 shadow-2xs">
               <Sparkles className="w-3.5 h-3.5 text-[#B82E69]" />
-              <span>Secure Portal Access</span>
+              <span>{tenantContext?.resolved ? `${brandTitle} · Portal Access` : 'Secure Portal Access'}</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#18191B]">Welcome back</h2>
             <p className="text-xs sm:text-sm text-[#78616C] mt-1.5 leading-relaxed">
               Select your role portal and authenticate to access your workspace.
             </p>
           </div>
+
+          {tenantContext?.notFound && (
+            <Alert variant="destructive" className="mb-5 flex items-start gap-2.5 rounded-2xl border-rose-200 bg-rose-50/80">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <AlertTitle className="text-xs font-semibold text-rose-800">Workspace Not Found</AlertTitle>
+                <AlertDescription className="text-xs text-rose-700 mt-0.5 leading-relaxed">
+                  Salon workspace &apos;{tenantContext.slug}&apos; could not be found. Check your workspace URL or contact your administrator.
+                </AlertDescription>
+              </div>
+            </Alert>
+          )}
+
+          {!tenantContext?.notFound && tenantNotice && (
+            <Alert
+              variant={tenantNotice.severity === 'error' ? 'destructive' : 'default'}
+              className={`mb-5 flex items-start gap-2.5 rounded-2xl ${
+                tenantNotice.severity === 'error' ? 'border-rose-200 bg-rose-50/80' : 'border-amber-200 bg-amber-50/80 text-amber-900'
+              }`}
+            >
+              <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${tenantNotice.severity === 'error' ? 'text-rose-600' : 'text-amber-600'}`} />
+              <div>
+                <AlertTitle className="text-xs font-semibold">{tenantNotice.title}</AlertTitle>
+                <AlertDescription className="text-xs mt-0.5 leading-relaxed">{tenantNotice.message}</AlertDescription>
+              </div>
+            </Alert>
+          )}
 
           {/* Portal Selector Tabs */}
           <div className="mb-6">

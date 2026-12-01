@@ -31,7 +31,7 @@ app.use(cors({
   },
   credentials: true, // Required for the httpOnly refresh cookie
   methods:     ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'Accept'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'Accept', 'X-Tenant-Slug'],
 }));
 
 // ── Body parsing ──────────────────────────────────────────────────────────────

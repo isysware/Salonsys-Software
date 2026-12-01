@@ -11,6 +11,7 @@ import {
   changePasswordSchema,
 } from './auth.schema.js';
 import {
+  tenantContextController,
   loginController,
   refreshController,
   logoutController,
@@ -23,6 +24,7 @@ import {
 const router = Router();
 
 // ── Public routes ─────────────────────────────────────────────────────────────
+router.get( '/tenant-context',                                 tenantContextController);
 router.post('/login',          validate(loginSchema),          loginController);
 router.post('/refresh',                                        refreshController);
 router.post('/logout',                                         logoutController);
