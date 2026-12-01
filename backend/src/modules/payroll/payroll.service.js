@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/payroll/payroll.service.js
 // Payroll (spec §10.2): preview (DRAFT, recalculated any time) → finalize (immutable payslip snapshots,
 // overtime locked, salary liability recognised — NO money moves) → payments (cash/online, money moves)
@@ -355,7 +356,7 @@ export const finalizeRun = async (actor, runId, options = {}) => {
     const header = await tx.payrollRun.findUnique({ where: { id: runId } });
     if (!header) throw notFound('PAYROLL_NOT_FOUND', 'Payroll run not found.');
     await lockCommissionBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "PayrollRun" WHERE id = ${runId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const draft = await tx.payrollRun.findUnique({ where: { id: runId }, include: { payslips: true } });
     if (!draft) throw notFound('PAYROLL_NOT_FOUND', `Payroll run '${runId}' not found. Please generate a preview first.`);
     assertBranchAccess(actor, draft.branchId, 'Access Denied: Cannot finalize payroll for another branch.');
@@ -773,7 +774,7 @@ export const recordPayment = async (actor, input) => {
       const replay = await tx.payrollPayment.findUnique({ where: { requestKey } });
       if (replay) return { payrollRun: await runDTO(tx, replay.runId), payment: toPaymentDTO(replay) };
     }
-    await tx.$executeRaw`SELECT 1 FROM "Payslip" WHERE id = ${input.payslipId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Payslip" WHERE id = ${input.payslipId} AND "runId" IN (SELECT id FROM "PayrollRun" WHERE "tenantId" = ${rawTenantId()}) FOR UPDATE`;
     const run = await tx.payrollRun.findUnique({ where: { id: input.payrollRunId }, include: runInclude });
     if (!run) throw notFound('PAYROLL_NOT_FOUND', `Payroll run '${input.payrollRunId}' not found.`);
     assertBranchAccess(actor, run.branchId, 'Access Denied: Cannot record payment for another branch.');
@@ -831,7 +832,7 @@ export const reversePayment = async (actor, paymentId, reason) => {
     const header = await tx.payrollPayment.findUnique({ where: { id: paymentId } });
     if (!header) throw notFound('PAYMENT_NOT_FOUND', 'Payroll payment not found.');
     await lockCommissionBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "PayrollPayment" WHERE id = ${paymentId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "PayrollPayment" WHERE id = ${paymentId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const p = await tx.payrollPayment.findUnique({ where: { id: paymentId } });
     if (!p) throw notFound('PAYMENT_NOT_FOUND', `Payroll payment '${paymentId}' not found.`);
     assertBranchAccess(actor, p.branchId, 'Access Denied: Cannot reverse payments of another branch.');
@@ -863,7 +864,7 @@ export const applyManualDeduction = async (actor, payslipId, { amount: rawAmount
     const header = await tx.payslip.findUnique({ where: { id: payslipId }, include: { run: true } });
     if (!header) throw notFound('PAYSLIP_NOT_FOUND', `Payslip '${payslipId}' not found.`);
     await lockCommissionBranch(tx, header.run.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "Payslip" WHERE id = ${payslipId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Payslip" WHERE id = ${payslipId} AND "runId" IN (SELECT id FROM "PayrollRun" WHERE "tenantId" = ${rawTenantId()}) FOR UPDATE`;
     const ps = await tx.payslip.findUnique({
       where: { id: payslipId },
       include: { run: true, payments: true },

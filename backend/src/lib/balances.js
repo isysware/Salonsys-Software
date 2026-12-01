@@ -4,23 +4,33 @@
 
 import prisma from '../config/prisma.js';
 import { toDec } from './money.js';
+import { getCurrentTenantId } from './tenantContext.js';
 
 /**
  * @param {string[]} accountIds
- * @param {{ asOf?: Date, branchIds?: string[], tx?: object }} [opts]  asOf = only movements strictly before this instant
+ * @param {{ asOf?: Date, branchIds?: string[], tenantId?: string, tx?: object }} [opts]  asOf = only movements strictly before this instant
  * @returns {Promise<Map<string, import('decimal.js').Decimal>>} accountId → balance
  */
-export const accountBalances = async (accountIds, { asOf, branchIds, tx = prisma } = {}) => {
+export const accountBalances = async (accountIds, { asOf, branchIds, tenantId, tx = prisma } = {}) => {
   const result = new Map();
   if (!accountIds.length) return result;
+  const resolvedTenantId = tenantId || getCurrentTenantId();
 
   const accounts = await tx.paymentAccount.findMany({
-    where:  { id: { in: accountIds } },
-    select: { id: true, branchId: true, openingBalance: true },
+    where:  {
+      id: { in: accountIds },
+      ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
+    },
+    select: { id: true, tenantId: true, branchId: true, openingBalance: true },
   });
   const sums = await tx.accountMovement.groupBy({
     by:    ['accountId', 'direction'],
-    where: { ...(branchIds ? { branchId: { in: branchIds } } : {}), accountId: { in: accountIds }, ...(asOf ? { createdAt: { lt: asOf } } : {}) },
+    where: {
+      ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
+      ...(branchIds ? { branchId: { in: branchIds } } : {}),
+      accountId: { in: accountIds },
+      ...(asOf ? { createdAt: { lt: asOf } } : {}),
+    },
     _sum:  { amount: true },
   });
 

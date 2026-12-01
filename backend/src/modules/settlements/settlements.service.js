@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/settlements/settlements.service.js
 // Cash custody statement ("My Balance Sheet") and shift settlement (spec §7.2):
 //   submit  → drawer locked (SETTLEMENT_PENDING), expected vs counted frozen
@@ -252,7 +253,7 @@ const loadForReview = async (tx, actor, id) => {
   if (!['SUPER_ADMIN', 'ADMIN'].includes(actor.role)) {
     throw forbidden('FORBIDDEN', 'Access Denied: Only Super Admin and Branch Admin can review settlements.');
   }
-  await tx.$executeRaw`SELECT 1 FROM "Settlement" WHERE id = ${id} FOR UPDATE`;
+  await tx.$executeRaw`SELECT 1 FROM "Settlement" WHERE id = ${id} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
   const s = await tx.settlement.findUnique({ where: { id }, include: { drawer: true } });
   if (!s) throw notFound('SETTLEMENT_NOT_FOUND', `Settlement '${id}' not found.`);
   assertBranchAccess(actor, s.branchId, 'Access Denied: Cannot review settlements from another branch.');

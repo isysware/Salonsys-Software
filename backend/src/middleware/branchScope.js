@@ -3,9 +3,11 @@
 // Attaches req.branchId for use in controllers/services.
 
 import { AppError } from '../lib/AppError.js';
+import { requireTenantId } from '../lib/scope.js';
 
 export const branchScope = (req, _res, next) => {
   const { user } = req;
+  req.tenantId = requireTenantId(user);
 
   if (user.role === 'SUPER_ADMIN') {
     // SA may pass ?branchId= or 'ALL'; mutations must provide an explicit branch.

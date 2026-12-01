@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/commission/commission.service.js
 // Commission runs are built from the dated CommissionEvent stream written by POS (EARN on posting,
 // REVERSAL on refund/void — spec §4.3). A refund in October lands in October's run; September's
@@ -168,7 +169,7 @@ export const finalizeRun = async (actor, runId) => {
     const header = await tx.commissionRun.findUnique({ where: { id: runId } });
     if (!header) throw notFound('COMMISSION_NOT_FOUND', 'Commission run not found.');
     await lockCommissionBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "CommissionRun" WHERE id = ${runId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "CommissionRun" WHERE id = ${runId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const draft = await tx.commissionRun.findUnique({ where: { id: runId } });
     if (!draft) throw notFound('COMMISSION_NOT_FOUND', `Commission run '${runId}' not found. Please generate a preview first.`);
     assertBranchAccess(actor, draft.branchId, 'Access Denied: Cannot finalize commission for another branch.');
@@ -240,7 +241,7 @@ export const recordPayment = async (actor, input) => {
       const replay = await tx.commissionPayment.findUnique({ where: { requestKey } });
       if (replay) return { commissionRun: await runDTO(tx, replay.runId), payment: toPaymentDTO(replay) };
     }
-    await tx.$executeRaw`SELECT 1 FROM "CommissionStatement" WHERE id = ${input.statementId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "CommissionStatement" WHERE id = ${input.statementId} AND "runId" IN (SELECT id FROM "CommissionRun" WHERE "tenantId" = ${rawTenantId()}) FOR UPDATE`;
     const run = await tx.commissionRun.findUnique({ where: { id: input.commissionRunId }, include: runInclude });
     if (!run) throw notFound('COMMISSION_NOT_FOUND', `Commission run '${input.commissionRunId}' not found.`);
     assertBranchAccess(actor, run.branchId, 'Access Denied: Cannot record payment for another branch.');
@@ -277,7 +278,7 @@ export const reversePayment = async (actor, paymentId, reason) => {
     const header = await tx.commissionPayment.findUnique({ where: { id: paymentId } });
     if (!header) throw notFound('PAYMENT_NOT_FOUND', 'Commission payment not found.');
     await lockCommissionBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "CommissionPayment" WHERE id = ${paymentId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "CommissionPayment" WHERE id = ${paymentId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const p = await tx.commissionPayment.findUnique({ where: { id: paymentId } });
     if (!p) throw notFound('PAYMENT_NOT_FOUND', `Commission payment '${paymentId}' not found.`);
     assertBranchAccess(actor, p.branchId, 'Access Denied: Cannot reverse payments of another branch.');

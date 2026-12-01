@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/payroll/payroll.extras.service.js
 // Inputs that feed a payslip besides attendance/overtime (payroll.md §3.7–3.8):
 //  • StaffAllowance     — recurring monthly allowance, added to every payslip while active
@@ -250,7 +251,7 @@ export const reverseAdvance = async (actor, id, reason) => {
     const header = await tx.salaryAdvance.findUnique({ where: { id } });
     if (!header) throw notFound('ADVANCE_NOT_FOUND', `Salary advance '${id}' not found.`);
     await lockStaffPayBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "SalaryAdvance" WHERE id = ${id} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "SalaryAdvance" WHERE id = ${id} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const adv = await tx.salaryAdvance.findUnique({ where: { id }, include: { recoveries: true } });
     if (!adv) throw notFound('ADVANCE_NOT_FOUND', `Salary advance '${id}' not found.`);
     assertBranchAccess(actor, adv.branchId);

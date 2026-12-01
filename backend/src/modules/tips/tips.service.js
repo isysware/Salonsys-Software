@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/tips/tips.service.js
 // Tips are a staff LIABILITY, never salon income (spec §4.4). Receipts are created by POS;
 // allocation binds a receipt to staff (no money moves); payouts move money; reversals are dated
@@ -154,7 +155,7 @@ export const allocateTips = async (actor, input) => {
     const header = await tx.tipReceipt.findUnique({ where: { id: input.tipReceiptId } });
     if (!header) throw notFound('TIP_RECEIPT_NOT_FOUND', `Tip receipt '${input.tipReceiptId}' not found.`);
     await lockStaffPayBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "TipReceipt" WHERE id = ${input.tipReceiptId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "TipReceipt" WHERE id = ${input.tipReceiptId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const receipt = await refreshReceipt(tx, input.tipReceiptId).catch(() => null);
     if (!receipt) throw notFound('TIP_RECEIPT_NOT_FOUND', `Tip receipt '${input.tipReceiptId}' not found.`);
     assertBranchAccess(actor, receipt.branchId, 'Access Denied: Cannot allocate tips for another branch.');
@@ -196,7 +197,7 @@ export const cancelAllocation = async (actor, allocationId, reason) => {
     const header = await tx.tipAllocation.findUnique({ where: { id: allocationId } });
     if (!header) throw notFound('ALLOCATION_NOT_FOUND', `Tip allocation '${allocationId}' not found.`);
     await lockStaffPayBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "TipAllocation" WHERE id = ${allocationId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "TipAllocation" WHERE id = ${allocationId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const a = await tx.tipAllocation.findUnique({ where: { id: allocationId }, include: allocInclude });
     if (!a) throw notFound('ALLOCATION_NOT_FOUND', `Tip allocation '${allocationId}' not found.`);
     assertBranchAccess(actor, a.branchId, 'Access Denied: Cannot cancel allocation for another branch.');
@@ -224,7 +225,7 @@ export const recordPayout = async (actor, input) => {
     const header = await tx.tipAllocation.findUnique({ where: { id: input.allocationId } });
     if (!header) throw notFound('ALLOCATION_NOT_FOUND', `Tip allocation '${input.allocationId}' not found.`);
     await lockStaffPayBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "TipAllocation" WHERE id = ${input.allocationId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "TipAllocation" WHERE id = ${input.allocationId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const a = await tx.tipAllocation.findUnique({ where: { id: input.allocationId }, include: allocInclude });
     if (!a) throw notFound('ALLOCATION_NOT_FOUND', `Tip allocation '${input.allocationId}' not found.`);
     assertBranchAccess(actor, a.branchId, 'Access Denied: Cannot record tip payout for another branch.');
@@ -263,7 +264,7 @@ export const reversePayout = async (actor, { payoutId, reversalReason, receiving
     const header = await tx.tipPayout.findUnique({ where: { id: payoutId } });
     if (!header) throw notFound('PAYOUT_NOT_FOUND', `Tip payout '${payoutId}' not found.`);
     await lockStaffPayBranch(tx, header.branchId);
-    await tx.$executeRaw`SELECT 1 FROM "TipPayout" WHERE id = ${payoutId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "TipPayout" WHERE id = ${payoutId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const p = await tx.tipPayout.findUnique({ where: { id: payoutId } });
     if (!p) throw notFound('PAYOUT_NOT_FOUND', `Tip payout '${payoutId}' not found.`);
     assertBranchAccess(actor, p.branchId, 'Access Denied: Cannot reverse tip payout for another branch.');

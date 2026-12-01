@@ -1,10 +1,11 @@
 // src/modules/ledger/ledger.service.js
 import prisma from '../../config/prisma.js';
-import { resolveReadBranch } from '../../lib/scope.js';
+import { requireTenantId, resolveReadBranch } from '../../lib/scope.js';
 import { startOfDay, endOfDay, toDateString } from '../../lib/dates.js';
 import { toDec, round2, toNum } from '../../lib/money.js';
 
 export const getGeneralLedger = async (actor, query) => {
+  const tenantId = requireTenantId(actor);
   const branchId = resolveReadBranch(actor, query.branchId);
   const fromDate = query.from || query.startDate;
   const toDate = query.to || query.endDate;
@@ -14,8 +15,8 @@ export const getGeneralLedger = async (actor, query) => {
   const includeBank = channel === 'ALL' || channel === 'BANK';
 
   // Base scope filters
-  const drawerWhere = {};
-  const accountWhere = {};
+  const drawerWhere = { tenantId };
+  const accountWhere = { tenantId };
 
   if (branchId) {
     drawerWhere.branchId = branchId;
@@ -50,7 +51,7 @@ export const getGeneralLedger = async (actor, query) => {
   // Calculate opening balance
   let openingBalance = toDec(0);
   if (includeBank && !query.drawerId) {
-    const accWhere = {};
+    const accWhere = { tenantId };
     if (branchId) accWhere.branchId = branchId;
     if (query.accountId) accWhere.id = query.accountId;
     const initialAccs = await prisma.paymentAccount.aggregate({
@@ -68,6 +69,7 @@ export const getGeneralLedger = async (actor, query) => {
         ? prisma.drawerMovement.aggregate({
             _sum: { amount: true },
             where: {
+              tenantId,
               ...(branchId ? { branchId } : {}),
               ...(query.drawerId ? { drawerId: query.drawerId } : {}),
               direction: 'IN',
@@ -79,6 +81,7 @@ export const getGeneralLedger = async (actor, query) => {
         ? prisma.drawerMovement.aggregate({
             _sum: { amount: true },
             where: {
+              tenantId,
               ...(branchId ? { branchId } : {}),
               ...(query.drawerId ? { drawerId: query.drawerId } : {}),
               direction: 'OUT',
@@ -90,6 +93,7 @@ export const getGeneralLedger = async (actor, query) => {
         ? prisma.accountMovement.aggregate({
             _sum: { amount: true },
             where: {
+              tenantId,
               ...(branchId ? { branchId } : {}),
               ...(query.accountId ? { accountId: query.accountId } : {}),
               direction: 'IN',
@@ -101,6 +105,7 @@ export const getGeneralLedger = async (actor, query) => {
         ? prisma.accountMovement.aggregate({
             _sum: { amount: true },
             where: {
+              tenantId,
               ...(branchId ? { branchId } : {}),
               ...(query.accountId ? { accountId: query.accountId } : {}),
               direction: 'OUT',
@@ -136,9 +141,9 @@ export const getGeneralLedger = async (actor, query) => {
     includeBank && !query.drawerId
       ? prisma.accountMovement.findMany({ where: accountWhere, orderBy: { createdAt: 'asc' } })
       : [],
-    prisma.branch.findMany({ select: { id: true, name: true, code: true } }),
-    prisma.cashDrawer.findMany({ select: { id: true, kind: true, custodianName: true } }),
-    prisma.paymentAccount.findMany({ select: { id: true, name: true, providerName: true } }),
+    prisma.branch.findMany({ where: { tenantId }, select: { id: true, name: true, code: true } }),
+    prisma.cashDrawer.findMany({ where: { tenantId }, select: { id: true, kind: true, custodianName: true } }),
+    prisma.paymentAccount.findMany({ where: { tenantId }, select: { id: true, name: true, providerName: true } }),
   ]);
 
   const branchMap = new Map(branches.map((b) => [b.id, b]));

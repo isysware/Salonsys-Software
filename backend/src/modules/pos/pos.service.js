@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/pos/pos.service.js
 // POS checkout & outstanding-dues collection — ONE database transaction per posting (spec §3, §4, §7):
 //   invoice snapshot (+ lines, package components, cost layers) → payments → cash drawer / bank
@@ -666,7 +667,7 @@ export const postInvoice = async (input, actor, idempotencyKey, request) => {
 export const collectPayment = async (input, actor, request) => {
   if (actor.role === 'STAFF') throw forbidden('FORBIDDEN', 'Access Denied: Staff members cannot collect bill payments.');
   return paymentPosting(actor, request, async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const invoice = await loadInvoice(tx, input.invoiceId);
     assertInvoiceAccess(actor, invoice);
     if (invoice.lifecycle === 'VOIDED') throw conflict('INVOICE_VOIDED', `Invoice '${invoice.invoiceNumber}' has been voided.`);
@@ -747,7 +748,7 @@ export const collectPayment = async (input, actor, request) => {
 };
 
 export const reverseCollection = (input, actor, request) => paymentPosting(actor, request, async (tx) => {
-  await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} FOR UPDATE`;
+  await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
   const invoice = await loadInvoice(tx, input.invoiceId);
   assertInvoiceAccess(actor, invoice);
   const payment = invoice.payments.find((p) => p.id === input.paymentId);

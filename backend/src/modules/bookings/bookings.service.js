@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 import { randomUUID } from 'node:crypto';
 import prisma from '../../config/prisma.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/AppError.js';
@@ -19,7 +20,7 @@ const admin = actor => { if (!['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT', 'STAFF'].in
 const reader = actor => { if (!['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT', 'STAFF'].includes(actor.role)) throw forbidden('FORBIDDEN', 'Booking access denied.'); };
 export const loadBooking = async (tx, actor, id, { lock = false, editable = false } = {}) => {
   reader(actor);
-  if (lock) await tx.$executeRaw`SELECT 1 FROM "Booking" WHERE id = ${id} FOR UPDATE`;
+  if (lock) await tx.$executeRaw`SELECT 1 FROM "Booking" WHERE id = ${id} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
   const b = await tx.booking.findUnique({ where: { id }, include: bookingInclude });
   if (!b) throw notFound('BOOKING_NOT_FOUND', 'Booking not found.');
   assertBranchAccess(actor, b.branchId);

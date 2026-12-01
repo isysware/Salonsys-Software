@@ -1,19 +1,7 @@
-// src/config/prisma.js
-// Single PrismaClient instance — reused across the entire app.
-
+// Operational access fails closed outside authenticated context.
 import { PrismaClient } from '@prisma/client';
 import { env } from './env.js';
-
-const globalForPrisma = globalThis;
-
-const prisma =
-  globalForPrisma.prisma ||
-  new PrismaClient({
-    log: env.isDev ? ['error', 'warn'] : ['error'],
-  });
-
-if (process.env.NODE_ENV === 'production') {
-  globalForPrisma.prisma = prisma;
-}
-
-export default prisma;
+import { scopedClient } from '../lib/tenantPrisma.js';
+export { TENANT_OWNED_MODELS, PARENT_TENANT_RELATIONS } from '../lib/tenantModels.js';
+const base = new PrismaClient({ log: env.isDev ? ['error', 'warn'] : ['error'] });
+export default scopedClient(base);

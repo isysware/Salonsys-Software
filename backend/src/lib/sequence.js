@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto';
+import { getCurrentTenantId } from './tenantContext.js';
+import { forbidden } from './AppError.js';
 
-// Human-readable business references are global per type, never per branch/year.
+// Human-readable business references are scoped strictly per tenantId, never across tenants.
 // Allocate in the posting transaction; UUIDs and existing references stay intact.
 const sources = {
   BKG: ['booking', 'bookingNumber'], BPR: ['bookingPayment', 'receiptNumber'],
@@ -22,7 +24,16 @@ const sources = {
   BAT: ['inventoryBatch', 'batchNumber'],
 };
 
-export const nextSequence = async (tx, _branchCode, prefix, _year, pad = 4) => {
+// Child tables inherit tenantId via parent relation (run.tenantId) rather than a direct column.
+const CHILD_PARENT_FILTER = {
+  payslip: (tenantId) => ({ run: { tenantId } }),
+  commissionStatement: (tenantId) => ({ run: { tenantId } }),
+};
+
+export const nextSequence = async (tx, _branchCode, prefix, _year, pad = 4, explicitTenantId) => {
+  const tenantId = explicitTenantId || getCurrentTenantId();
+  if (!tenantId) throw forbidden('TENANT_REQUIRED', 'Tenant context is required for document sequence generation.');
+
   const rawKey = prefix.toUpperCase();
   const key = ['SRV', 'SVR'].includes(rawKey) ? 'SVR' : rawKey;
   if (!/^[A-Z0-9]+$/.test(key)) throw new Error('Invalid reference prefix');
@@ -31,8 +42,10 @@ export const nextSequence = async (tx, _branchCode, prefix, _year, pad = 4) => {
   let existingMax = 0;
   if (source) {
     const [model, field] = source;
+    const scopeFilter = CHILD_PARENT_FILTER[model] ? CHILD_PARENT_FILTER[model](tenantId) : { tenantId };
     const records = await tx[model].findMany({
-      where: { [field]: { startsWith: `${label}-`, mode: 'insensitive' } }, select: { [field]: true },
+      where: { ...scopeFilter, [field]: { startsWith: `${label}-`, mode: 'insensitive' } },
+      select: { [field]: true },
     });
     const pattern = new RegExp(`^${label}-(\\d+)$`, 'i');
     for (const record of records) {
@@ -43,14 +56,14 @@ export const nextSequence = async (tx, _branchCode, prefix, _year, pad = 4) => {
   const start = existingMax + 1;
   const seqId = randomUUID();
   const rows = await tx.$queryRaw`
-    INSERT INTO "Sequence" (id, "branchCode", prefix, year, "lastValue")
-    VALUES (${seqId}, 'GLOBAL', ${key}, 0, ${start})
-    ON CONFLICT ("branchCode", prefix, year)
+    INSERT INTO "Sequence" (id, "tenantId", "branchCode", prefix, year, "lastValue")
+    VALUES (${seqId}, ${tenantId}, 'GLOBAL', ${key}, 0, ${start})
+    ON CONFLICT ("tenantId", "branchCode", prefix, year)
     DO UPDATE SET "lastValue" = GREATEST("Sequence"."lastValue" + 1, ${start})
     RETURNING "lastValue"
   `;
   return `${label}-${String(rows[0].lastValue).padStart(Math.max(4, pad), '0')}`;
 };
 
-export const nextPeriodSequence = (tx, branchCode, prefix, _period, pad = 4) =>
-  nextSequence(tx, branchCode, prefix, undefined, pad);
+export const nextPeriodSequence = (tx, branchCode, prefix, _period, pad = 4, explicitTenantId) =>
+  nextSequence(tx, branchCode, prefix, undefined, pad, explicitTenantId);

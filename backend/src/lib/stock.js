@@ -9,6 +9,7 @@ import { badRequest, conflict, forbidden, notFound } from './AppError.js';
 import { toDec, round2 } from './money.js';
 import { nextSequence } from './sequence.js';
 import { dateOnly } from './dates.js';
+import { getCurrentTenantId } from './tenantContext.js';
 
 export const IN_TYPES = new Set([
   'OPENING_STOCK', 'PURCHASE_IN', 'SALES_RETURN_IN', 'SUPPLIER_REFUND_RESTOCK', 'POS_RETURN_IN',
@@ -22,15 +23,25 @@ export const qty = (v) => toDec(v).toDecimalPlaces(4);
  * Pick cost layers for an OUT movement and row-lock them.
  * @returns {Promise<Array<{ batch: object, quantity: Decimal }>>}
  */
-export const pickBatches = async (tx, { itemId, branchId, quantity, businessDate, itemName = 'item', allowExpired = false }) => {
+export const pickBatches = async (tx, { tenantId, itemId, branchId, quantity, businessDate, itemName = 'item', allowExpired = false }) => {
   const need = qty(quantity);
   if (need.lessThanOrEqualTo(0)) throw badRequest('INVALID_QUANTITY', 'Quantity must be a positive number.');
 
-  // Lock every candidate layer of this item in the branch for the rest of the transaction.
-  await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE "itemId" = ${itemId} AND "branchId" = ${branchId} FOR UPDATE`;
   const item = await tx.inventoryItem.findUnique({ where: { id: itemId } });
+  const resolvedTenantId = tenantId || getCurrentTenantId() || item?.tenantId;
+  if (item && resolvedTenantId && item.tenantId !== resolvedTenantId) {
+    throw notFound('ITEM_NOT_FOUND', `Inventory item '${itemId}' not found.`);
+  }
+
+  // Lock every candidate layer of this item in the branch for the rest of the transaction.
+  if (resolvedTenantId) {
+    await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE "tenantId" = ${resolvedTenantId} AND "itemId" = ${itemId} AND "branchId" = ${branchId} FOR UPDATE`;
+  } else {
+    await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE "itemId" = ${itemId} AND "branchId" = ${branchId} FOR UPDATE`;
+  }
   const batches = await tx.inventoryBatch.findMany({
     where: {
+      ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
       itemId, branchId, status: 'VALID', remainingQuantity: { gt: 0 },
       ...(allowExpired ? {} : { OR: [{ expiryDate: null }, { expiryDate: { gte: dateOnly(businessDate) } }] }),
     },
@@ -81,10 +92,18 @@ export const postStockMovement = async (tx, m) => {
   const quantity = qty(m.quantity);
   if (quantity.lessThanOrEqualTo(0)) throw badRequest('INVALID_QUANTITY', 'Movement quantity must be positive.');
   const direction = IN_TYPES.has(m.movementType) ? 'IN' : 'OUT';
+  const tenantId = m.tenantId || m.actor?.tenantId || getCurrentTenantId() || m.batch?.tenantId;
 
   if (m.batch) {
-    await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${m.batch.id} FOR UPDATE`;
+    if (tenantId) {
+      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${m.batch.id} AND "tenantId" = ${tenantId} FOR UPDATE`;
+    } else {
+      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${m.batch.id} FOR UPDATE`;
+    }
     const fresh = await tx.inventoryBatch.findUnique({ where: { id: m.batch.id } });
+    if (!fresh || (tenantId && fresh.tenantId && fresh.tenantId !== tenantId)) {
+      throw notFound('BATCH_NOT_FOUND', `Batch '${m.batch.id}' not found.`);
+    }
     const next = direction === 'IN' ? toDec(fresh.remainingQuantity).plus(quantity) : toDec(fresh.remainingQuantity).minus(quantity);
     if (next.lessThan(0)) {
       throw conflict(
@@ -98,7 +117,8 @@ export const postStockMovement = async (tx, m) => {
   const unitCost = toDec(m.unitCost).toDecimalPlaces(4);
   return tx.stockMovement.create({
     data: {
-      movementNumber:        await nextSequence(tx, m.branchCode, 'SM'),
+      ...(tenantId ? { tenantId } : {}),
+      movementNumber:        await nextSequence(tx, m.branchCode, 'SM', tenantId),
       branchId:              m.branchId,
       itemId:                m.itemId,
       batchId:               m.batch?.id ?? null,
@@ -122,19 +142,30 @@ export const postStockMovement = async (tx, m) => {
  * Consume stock across FEFO/FIFO layers (sale, salon use, damage…).
  * Returns the created movements; COGS = Σ movement.totalCost.
  */
-export const consumeStock = async (tx, { itemId, branchId, branchCode, quantity, businessDate, movementType, source, reason, notes, actor, batchId }) => {
+export const consumeStock = async (tx, { tenantId, itemId, branchId, branchCode, quantity, businessDate, movementType, source, reason, notes, actor, batchId }) => {
+  const resolvedTenantId = tenantId || actor?.tenantId || getCurrentTenantId();
   let picks;
   if (batchId) {
-    await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${batchId} FOR UPDATE`;
-    const batch = await tx.inventoryBatch.findFirst({ where: { id: batchId, itemId, branchId } });
+    if (resolvedTenantId) {
+      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${batchId} AND "tenantId" = ${resolvedTenantId} FOR UPDATE`;
+    } else {
+      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${batchId} FOR UPDATE`;
+    }
+    const batch = await tx.inventoryBatch.findFirst({
+      where: {
+        id: batchId, itemId, branchId,
+        ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
+      },
+    });
     if (!batch) throw badRequest('BATCH_NOT_FOUND', `Batch '${batchId}' not found for this item in this branch.`);
     picks = [{ batch, quantity: qty(quantity) }];
   } else {
-    picks = await pickBatches(tx, { itemId, branchId, quantity, businessDate, allowExpired: movementType === 'EXPIRED_OUT' });
+    picks = await pickBatches(tx, { tenantId: resolvedTenantId, itemId, branchId, quantity, businessDate, allowExpired: movementType === 'EXPIRED_OUT' });
   }
   const movements = [];
   for (const p of picks) {
     movements.push(await postStockMovement(tx, {
+      tenantId: resolvedTenantId || p.batch.tenantId,
       branchCode, branchId, itemId, batch: p.batch, movementType, quantity: p.quantity, unitCost: p.batch.unitCost,
       sourceReferenceType: source.type, sourceReferenceId: source.id, sourceReferenceNumber: source.number, reason, notes, actor,
     }));
@@ -145,15 +176,23 @@ export const consumeStock = async (tx, { itemId, branchId, branchCode, quantity,
 /**
  * Read-only preview of batch picks and cost allocation without locking or mutating rows.
  */
-export const previewBatchPicks = async (prismaClient, { itemId, branchId, quantity, businessDate, allowExpired = false, batchId }) => {
+export const previewBatchPicks = async (prismaClient, { tenantId, itemId, branchId, quantity, businessDate, allowExpired = false, batchId }) => {
   const need = qty(quantity);
   if (need.lessThanOrEqualTo(0)) throw badRequest('INVALID_QUANTITY', 'Quantity must be a positive number.');
+  const resolvedTenantId = tenantId || getCurrentTenantId();
 
   const item = await prismaClient.inventoryItem.findUnique({ where: { id: itemId } });
-  if (!item) throw badRequest('ITEM_NOT_FOUND', `Inventory item '${itemId}' not found.`);
+  if (!item || (resolvedTenantId && item.tenantId && item.tenantId !== resolvedTenantId)) {
+    throw badRequest('ITEM_NOT_FOUND', `Inventory item '${itemId}' not found.`);
+  }
 
   if (batchId) {
-    const batch = await prismaClient.inventoryBatch.findFirst({ where: { id: batchId, itemId, branchId } });
+    const batch = await prismaClient.inventoryBatch.findFirst({
+      where: {
+        id: batchId, itemId, branchId,
+        ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
+      },
+    });
     if (!batch) throw badRequest('BATCH_NOT_FOUND', `Batch '${batchId}' not found for this item in this branch.`);
     const remaining = toDec(batch.remainingQuantity);
     const take = remaining.lessThan(need) ? remaining : need;
@@ -179,6 +218,7 @@ export const previewBatchPicks = async (prismaClient, { itemId, branchId, quanti
 
   const batches = await prismaClient.inventoryBatch.findMany({
     where: {
+      ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
       itemId, branchId, status: 'VALID', remainingQuantity: { gt: 0 },
       ...(allowExpired ? {} : { OR: [{ expiryDate: null }, { expiryDate: { gte: dateOnly(businessDate) } }] }),
     },
@@ -237,11 +277,15 @@ export const previewBatchPicks = async (prismaClient, { itemId, branchId, quanti
  * Reverse an authorized manual stock out / consumption movement via a compensating POSITIVE_ADJUSTMENT.
  */
 export const reverseStockMovement = async (tx, { movementId, reason, actor, branchId }) => {
+  const tenantId = actor?.tenantId || getCurrentTenantId();
   const original = await tx.stockMovement.findUnique({
     where: { id: movementId },
     include: { batch: true, item: true, branch: true },
   });
-  if (!original) throw notFound('MOVEMENT_NOT_FOUND', `Stock movement '${movementId}' not found.`);
+  if (!original || (tenantId && original.tenantId && original.tenantId !== tenantId)) {
+    throw notFound('MOVEMENT_NOT_FOUND', `Stock movement '${movementId}' not found.`);
+  }
+  const effectiveTenantId = tenantId || original.tenantId;
   if (branchId && original.branchId !== branchId) {
     throw forbidden('BRANCH_MISMATCH', 'Cannot reverse a stock movement belonging to another branch.');
   }
@@ -255,6 +299,7 @@ export const reverseStockMovement = async (tx, { movementId, reason, actor, bran
   // Check if already reversed
   const prior = await tx.stockMovement.findFirst({
     where: {
+      ...(effectiveTenantId ? { tenantId: effectiveTenantId } : {}),
       sourceReferenceType: 'STOCK_MOVEMENT_REVERSAL',
       sourceReferenceId: original.id,
     },
@@ -265,7 +310,11 @@ export const reverseStockMovement = async (tx, { movementId, reason, actor, bran
 
   // Lock and restore the original batch
   if (original.batchId) {
-    await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${original.batchId} FOR UPDATE`;
+    if (effectiveTenantId) {
+      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${original.batchId} AND "tenantId" = ${effectiveTenantId} FOR UPDATE`;
+    } else {
+      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE id = ${original.batchId} FOR UPDATE`;
+    }
     const batch = await tx.inventoryBatch.findUnique({ where: { id: original.batchId } });
     if (batch) {
       const nextRemaining = toDec(batch.remainingQuantity).plus(original.quantity);
@@ -280,10 +329,11 @@ export const reverseStockMovement = async (tx, { movementId, reason, actor, bran
   }
 
   const branchCode = original.branch?.code || 'BR';
-  const movementNumber = await nextSequence(tx, branchCode, 'SM');
+  const movementNumber = await nextSequence(tx, branchCode, 'SM', effectiveTenantId);
 
   const compensatingMovement = await tx.stockMovement.create({
     data: {
+      ...(effectiveTenantId ? { tenantId: effectiveTenantId } : {}),
       movementNumber,
       branchId: original.branchId,
       itemId: original.itemId,

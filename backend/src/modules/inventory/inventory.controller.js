@@ -10,7 +10,7 @@ const send = (fn, status = 200) => asyncHandler(async (req, res) => {
 
 // Items & stock
 export const listItems     = send((req) => s.listItems(req.user, req.query));
-export const getItem       = send((req) => s.getItem(req.params.id));
+export const getItem       = send((req) => s.getItem(req.params.id, req.user));
 export const createItem    = send((req) => s.createItem(req.body, req.user), 201);
 export const updateItem    = send((req) => s.updateItem(req.params.id, req.body, req.user));
 export const archiveItem   = send((req) => s.archiveItem(req.params.id, req.body.isActive, req.user));

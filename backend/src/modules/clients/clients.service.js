@@ -5,7 +5,8 @@ import { invoiceBalanceAsOf } from '../reports/collectionEvents.js';
 import prisma from '../../config/prisma.js';
 import { auditLog } from '../../lib/audit.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/AppError.js';
-import { assertBranchAccess, resolveReadBranch, resolveWriteBranch } from '../../lib/scope.js';
+import { assertBranchAccess, assertBranchInTenant, assertRecordScope, requireTenantId, resolveReadBranch, resolveWriteBranch } from '../../lib/scope.js';
+import { getCurrentTenantId } from '../../lib/tenantContext.js';
 import { ymd } from '../../lib/dates.js';
 import { toDec } from '../../lib/money.js';
 import { formatPhoneNumber, normalizePhoneDigits } from '../../lib/phone.js';
@@ -23,8 +24,11 @@ export const clientStats = async (clientIds, tx = prisma, actor) => {
     return stats;
   }
 
+  const tenantId = actor?.tenantId || getCurrentTenantId();
+  const tenantFilter = tenantId ? { tenantId } : {};
+
   const ownSales = actor?.role === 'ACCOUNTANT' ? { processedByUserId: actor.id } : {};
-  const bookings = (await tx.booking?.findMany?.({ where: { ...(actor?.role === 'ACCOUNTANT' ? { createdById: actor.id } : {}), clientId: { in: clientIds }, status: { in: ['CONFIRMED', 'IN_PROGRESS'] }, invoice: null }, include: { payments: true } })) || [];
+  const bookings = (await tx.booking?.findMany?.({ where: { ...tenantFilter, ...(actor?.role === 'ACCOUNTANT' ? { createdById: actor.id } : {}), clientId: { in: clientIds }, status: { in: ['CONFIRMED', 'IN_PROGRESS'] }, invoice: null }, include: { payments: true } })) || [];
   for (const b of bookings) {
     const s = stats.get(b.clientId);
     const paid = (b.payments || []).reduce((sum, p) => p.isRefund ? sum.minus(p.amount) : sum.plus(p.amount), toDec(0));
@@ -35,7 +39,7 @@ export const clientStats = async (clientIds, tx = prisma, actor) => {
 
   const branchId = actor ? resolveReadBranch(actor) : undefined;
   const dues = (await tx.invoice?.findMany?.({
-    where: { clientId: { in: clientIds }, ...ownSales, ...(branchId ? { branchId } : {}), lifecycle: { not: 'VOIDED' } },
+    where: { ...tenantFilter, clientId: { in: clientIds }, ...ownSales, ...(branchId ? { branchId } : {}), lifecycle: { not: 'VOIDED' } },
     include: { lines: { include: { components: true } }, payments: true, refunds: { include: { lines: true } } },
   })) || [];
   for (const invoice of dues) {
@@ -44,10 +48,10 @@ export const clientStats = async (clientIds, tx = prisma, actor) => {
   }
 
   const invoiceDays = (await tx.invoice?.findMany?.({
-    where: { clientId: { in: clientIds }, ...ownSales, lifecycle: { not: 'VOIDED' } }, select: { clientId: true, date: true }, distinct: ['clientId', 'date'],
+    where: { ...tenantFilter, clientId: { in: clientIds }, ...ownSales, lifecycle: { not: 'VOIDED' } }, select: { clientId: true, date: true }, distinct: ['clientId', 'date'],
   })) || [];
   const apptDays = actor?.role === 'ACCOUNTANT' ? [] : (await tx.appointment?.findMany?.({
-    where: { clientId: { in: clientIds }, status: 'COMPLETED' }, select: { clientId: true, date: true }, distinct: ['clientId', 'date'],
+    where: { ...tenantFilter, clientId: { in: clientIds }, status: 'COMPLETED' }, select: { clientId: true, date: true }, distinct: ['clientId', 'date'],
   })) || [];
   const days = new Map();
   for (const r of [...invoiceDays, ...apptDays]) {
@@ -80,9 +84,11 @@ const assertValidPhone = (raw) => {
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 export const listClients = async (actor, { branchId, search, includeArchived } = {}) => {
+  const tenantId = requireTenantId(actor);
   const b = resolveReadBranch(actor, branchId);
   const digits = search ? search.replace(/\D/g, '') : '';
   const where = {
+    tenantId,
     ...(b ? { branchId: b } : {}),
     ...(includeArchived === 'false' ? { isArchived: false } : {}),
     ...(search ? {
@@ -98,7 +104,8 @@ export const listClients = async (actor, { branchId, search, includeArchived } =
 };
 
 export const getClient = async (actor, id) => {
-  const c = await prisma.client.findUnique({ where: { id } });
+  const tenantId = requireTenantId(actor);
+  const c = await prisma.client.findFirst({ where: { id, tenantId } });
   if (!c) return null;
   assertBranchAccess(actor, c.branchId, 'Access Denied: Cannot access customer records from another branch.');
   return (await withStats([c], prisma, actor))[0];
@@ -106,11 +113,14 @@ export const getClient = async (actor, id) => {
 
 /** POS / booking quick search: by name or any part of the phone digits. Empty query → first 10. */
 export const searchClients = async (actor, { branchId, q }) => {
+  const tenantId = requireTenantId(actor);
   const b = resolveReadBranch(actor, branchId);
   if (!b) throw badRequest('BRANCH_REQUIRED', 'Please select a specific branch to search customers.');
+  await assertBranchInTenant(prisma, b, tenantId);
   const query = (q || '').trim();
   const digits = query.replace(/\D/g, '');
   const where = {
+    tenantId,
     branchId: b,
     isArchived: false,
     ...(query ? {
@@ -130,14 +140,22 @@ export const searchClients = async (actor, { branchId, q }) => {
  * Find a branch client by id or normalized phone, or create one (used by booking & POS too).
  * Must run inside the caller's transaction.
  */
-export const findOrCreateClient = async (tx, { branchId, clientId, name, phone, email, source, sourceDetails }) => {
-  let client = clientId ? await tx.client.findFirst({ where: { id: clientId, branchId } }) : null;
+export const findOrCreateClient = async (tx, { tenantId, branchId, clientId, name, phone, email, source, sourceDetails }) => {
+  const resolvedTenantId = tenantId || getCurrentTenantId();
+  const tenantFilter = resolvedTenantId ? { tenantId: resolvedTenantId } : {};
+  let client = clientId ? await tx.client.findFirst({ where: { ...tenantFilter, id: clientId, branchId } }) : null;
   if (!client) {
     const norm = assertValidPhone(phone);
-    client = await tx.client.findUnique({ where: { branchId_phoneNormalized: { branchId, phoneNormalized: norm } } });
+    client = await tx.client.findFirst({ where: { ...tenantFilter, branchId, phoneNormalized: norm } });
     if (!client) {
+      let createTenantId = resolvedTenantId;
+      if (!createTenantId) {
+        const branch = await tx.branch.findUnique({ where: { id: branchId }, select: { tenantId: true } });
+        createTenantId = branch?.tenantId;
+      }
       client = await tx.client.create({
         data: {
+          ...(createTenantId ? { tenantId: createTenantId } : {}),
           branchId, name, phone: formatPhoneNumber(phone), phoneNormalized: norm,
           email: email || null, source: source || 'WALK_IN', sourceDetails: sourceDetails || null,
         },
@@ -155,15 +173,18 @@ export const findOrCreateClient = async (tx, { branchId, clientId, name, phone, 
 };
 
 export const createClient = async (input, actor) => {
+  const tenantId = requireTenantId(actor);
   const branchId = resolveWriteBranch(actor, input.branchId, 'Access Denied: Cannot create customers for another branch.');
   const norm = assertValidPhone(input.phone);
   return prisma.$transaction(async (tx) => {
-    const existing = await tx.client.findUnique({ where: { branchId_phoneNormalized: { branchId, phoneNormalized: norm } } });
+    await assertBranchInTenant(tx, branchId, tenantId);
+    const existing = await tx.client.findFirst({ where: { tenantId, branchId, phoneNormalized: norm } });
     if (existing) {
       throw conflict('CLIENT_EXISTS', `A client with phone number '${input.phone}' already exists: ${existing.name}.`, { clientId: existing.id });
     }
     const c = await tx.client.create({
       data: {
+        tenantId,
         branchId,
         name:            input.name,
         phone:           formatPhoneNumber(input.phone),
@@ -175,22 +196,22 @@ export const createClient = async (input, actor) => {
         notes:           input.notes || null,
       },
     });
-    await auditLog(tx, { userId: actor.id, userName: actor.name, action: 'CLIENT_CREATED', entity: 'Client', entityId: c.id, branchId, after: c });
+    await auditLog(tx, { tenantId, userId: actor.id, userName: actor.name, action: 'CLIENT_CREATED', entity: 'Client', entityId: c.id, branchId, after: c });
     return toClientDTO(c);
   });
 };
 
 export const updateClient = async (id, input, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const before = await tx.client.findUnique({ where: { id } });
-    if (!before) throw notFound('CLIENT_NOT_FOUND', `Client '${id}' not found.`);
+    const before = assertRecordScope(await tx.client.findUnique({ where: { id } }), tenantId, 'client');
     assertBranchAccess(actor, before.branchId, 'Access Denied: Cannot modify client from another branch.');
 
     const data = {};
     if (input.name) data.name = input.name;
     if (input.phone) {
       const norm = assertValidPhone(input.phone);
-      const clash = await tx.client.findFirst({ where: { branchId: before.branchId, phoneNormalized: norm, NOT: { id } } });
+      const clash = await tx.client.findFirst({ where: { tenantId, branchId: before.branchId, phoneNormalized: norm, NOT: { id } } });
       if (clash) throw conflict('CLIENT_EXISTS', `A client with phone number '${input.phone}' already exists: ${clash.name}.`);
       data.phone = formatPhoneNumber(input.phone);
       data.phoneNormalized = norm;
@@ -201,19 +222,19 @@ export const updateClient = async (id, input, actor) => {
     if (input.notes !== undefined) data.notes = input.notes || null;
 
     const c = await tx.client.update({ where: { id }, data });
-    await auditLog(tx, { userId: actor.id, userName: actor.name, action: 'CLIENT_UPDATED', entity: 'Client', entityId: id, branchId: c.branchId, before, after: c });
+    await auditLog(tx, { tenantId, userId: actor.id, userName: actor.name, action: 'CLIENT_UPDATED', entity: 'Client', entityId: id, branchId: c.branchId, before, after: c });
     return (await withStats([c], tx, actor))[0];
   });
 };
 
 export const archiveClient = async (id, isArchived, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const before = await tx.client.findUnique({ where: { id } });
-    if (!before) throw notFound('CLIENT_NOT_FOUND', `Client '${id}' not found.`);
+    const before = assertRecordScope(await tx.client.findUnique({ where: { id } }), tenantId, 'client');
     assertBranchAccess(actor, before.branchId, 'Access Denied: Cannot archive client from another branch.');
     const c = await tx.client.update({ where: { id }, data: { isArchived } });
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: isArchived ? 'CLIENT_ARCHIVED' : 'CLIENT_RESTORED',
+      tenantId, userId: actor.id, userName: actor.name, action: isArchived ? 'CLIENT_ARCHIVED' : 'CLIENT_RESTORED',
       entity: 'Client', entityId: id, branchId: c.branchId,
     });
     return (await withStats([c], tx, actor))[0];

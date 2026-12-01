@@ -1,25 +1,28 @@
 // src/middleware/idempotency.js
 // Prevents duplicate money/stock writes on network retries.
-// Reads the 'Idempotency-Key' header; replays the saved response if the key was seen before.
-// Only successful (2xx) responses are stored, so a failed attempt can be retried with the same key.
+// Keys are scoped strictly by tenantId + userId so tenants and users can never collide or replay across boundaries.
 
 import prisma      from '../config/prisma.js';
 import { AppError } from '../lib/AppError.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { paymentRequestHash } from '../lib/paymentPosting.js';
+import { requireTenantId } from '../lib/scope.js';
 
 export const idempotency = asyncHandler(async (req, res, next) => {
   const rawKey = req.headers['idempotency-key'] || req.body?.idempotencyKey;
   if (!rawKey) {
     throw new AppError(400, 'MISSING_IDEMPOTENCY_KEY', 'Idempotency-Key header is required for this operation');
   }
-  // Scope keys per user so two users can never collide on the same key.
-  const key = `${req.user.id}:${rawKey}`;
+  const tenantId = requireTenantId(req.user);
+  const key = `${tenantId}:${req.user.id}:${rawKey}`;
   req.idempotencyKey = String(rawKey);
   req.paymentRequestHash = paymentRequestHash(req.body);
 
   const existing = await prisma.idempotencyKey.findUnique({ where: { key } });
   if (existing) {
+    if (existing.tenantId && existing.tenantId !== tenantId) {
+      throw new AppError(403, 'TENANT_FORBIDDEN', 'Idempotency key belongs to another salon.');
+    }
     if (existing.route !== `${req.method} ${req.originalUrl}`) throw new AppError(409, 'IDEMPOTENCY_CONFLICT', 'This request key was already used for a different operation.');
     if (existing.requestHash && existing.requestHash !== req.paymentRequestHash) throw new AppError(409, 'IDEMPOTENCY_CONFLICT', 'This request key was already used with different payment details.');
     res.setHeader('Idempotent-Replay', 'true');
@@ -34,6 +37,7 @@ export const idempotency = asyncHandler(async (req, res, next) => {
           where: { key },
           create: {
             key,
+            tenantId,
             userId:       req.user.id,
             route:        `${req.method} ${req.originalUrl}`,
             statusCode:   res.statusCode,

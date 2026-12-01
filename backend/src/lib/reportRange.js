@@ -3,7 +3,8 @@
 // All calculations locked strictly to Asia/Karachi (UTC+5).
 
 import { startOfDay, endOfDay, toDateString, nowKarachi } from './dates.js';
-import { resolveReadBranch } from './scope.js';
+import { requireTenantId, resolveReadBranch } from './scope.js';
+import { notFound } from './AppError.js';
 import prisma from '../config/prisma.js';
 
 export const DATE_PRESETS = {
@@ -83,21 +84,24 @@ export const resolveReportContext = async (user, query = {}, dateBasis = 'RECOGN
   const fromDate = startOfDay(fromStr);
   const toDate = endOfDay(toStr);
 
+  const tenantId = requireTenantId(user);
   const branchId = resolveReadBranch(user, query.branchId);
   let branchName = 'All Branches';
 
   if (branchId) {
-    const branch = await prisma.branch.findUnique({
-      where: { id: branchId },
+    const branch = await prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
       select: { name: true, city: true },
     });
-    branchName = branch ? (branch.city ? `${branch.name} (${branch.city})` : branch.name) : 'Selected Branch';
+    if (!branch) throw notFound('BRANCH_NOT_FOUND', 'Branch not found for this salon.');
+    branchName = branch.city ? `${branch.name} (${branch.city})` : branch.name;
   }
 
   const generatedBy = user?.name ? `${user.name} (${user.role})` : user?.email || 'System';
   const generatedAt = new Date().toISOString();
 
   return {
+    tenantId,
     branchId,
     branchName,
     preset,

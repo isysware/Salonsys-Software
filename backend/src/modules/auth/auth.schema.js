@@ -14,6 +14,7 @@ export const loginSchema = z
     email:      z.string().trim().min(1).optional(),
     password:   z.string().min(1, 'Password is required'),
     portal,
+    tenantSlug: z.string().trim().min(1).optional(),
     rememberMe: z.boolean().optional(),
   })
   .refine((v) => v.identifier || v.email, { message: 'Login identifier is required', path: ['identifier'] })
@@ -21,6 +22,7 @@ export const loginSchema = z
     identifier: (v.identifier || v.email).toLowerCase(),
     password:   v.password.trim(),
     portal:     v.portal,
+    ...(v.tenantSlug ? { tenantSlug: v.tenantSlug.toLowerCase() } : {}),
   }));
 
 export const forgotPasswordSchema = z

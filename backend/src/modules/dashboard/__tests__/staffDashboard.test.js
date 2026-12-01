@@ -25,18 +25,20 @@ vi.mock('../../reports/collectionEvents.js', async (importOriginal) => {
 import { env } from '../../../config/env.js';
 import app from '../../../app.js';
 
-const signToken = (sub) => jwt.sign({ sub }, env.jwtAccessSecret, { expiresIn: '15m' });
+const signToken = (sub) => jwt.sign({ sub, tenantId: 'tenant-test' }, env.jwtAccessSecret, { expiresIn: '15m' });
 
 const staffUser = {
   id: 'user-staff-1',
   name: 'Zara Stylist',
   email: 'zara@example.com',
   role: 'STAFF',
+  tenantId: 'tenant-test',
+  tenant: { id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true },
   isActive: true,
   branchId: 'branch-1',
   staffId: 'staff-1',
-  branch: { name: 'Gulberg Branch', isActive: true },
-  staff: { name: 'Zara Stylist', isActive: true, hasPortalAccess: true, branchId: 'branch-1' },
+  branch: { tenantId: 'tenant-test', name: 'Gulberg Branch', isActive: true },
+  staff: { tenantId: 'tenant-test', name: 'Zara Stylist', isActive: true, hasPortalAccess: true, branchId: 'branch-1' },
 };
 
 const staffRecord = {
@@ -48,6 +50,8 @@ const staffRecord = {
   commissionRate: 15,
   commissionType: 'PERCENTAGE',
   baseSalary: 35000,
+  tenantId: 'tenant-test',
+  tenant: { id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true },
   isActive: true,
   hasPortalAccess: true,
   createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -57,7 +61,9 @@ const staffRecord = {
     code: 'GLB',
     address: 'Lahore',
     phone: '0421234567',
-    isActive: true,
+    tenantId: 'tenant-test',
+  tenant: { id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true },
+  isActive: true,
     taxEnabled: true,
     taxRate: 16,
     createdAt: new Date('2026-01-01T00:00:00Z'),

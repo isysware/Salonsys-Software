@@ -1,3 +1,4 @@
+import { requireTenantId } from '../../lib/scope.js';
 // src/modules/settings/settings.service.js
 // Branch configuration: tax rules, payment accounts, expense categories, payroll policy, business date.
 
@@ -658,7 +659,7 @@ const DEFAULT_ATTENDANCE_POLICY = (branchId) => ({
 export const getAttendancePolicy = async (actor, branchId) => {
   const b = resolveReadBranch(actor, branchId);
   const key = `attendance_policy_${b || 'default'}`;
-  const setting = await prisma.systemSetting.findUnique({ where: { key } });
+  const setting = await prisma.systemSetting.findUnique({ where: { tenantId_key: { tenantId: requireTenantId(actor), key } } });
   if (!setting) {
     return DEFAULT_ATTENDANCE_POLICY(b || 'default');
   }
@@ -689,7 +690,7 @@ export const updateAttendancePolicy = async (input, actor) => {
   };
 
   await prisma.systemSetting.upsert({
-    where: { key },
+    where: { tenantId_key: { tenantId: requireTenantId(actor), key } },
     update: { value: JSON.stringify(updated) },
     create: { key, value: JSON.stringify(updated) },
   });

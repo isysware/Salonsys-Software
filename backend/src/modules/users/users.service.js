@@ -4,19 +4,19 @@
 import crypto from 'crypto';
 import prisma from '../../config/prisma.js';
 import { auditLog } from '../../lib/audit.js';
+import { requireTenantId, assertBranchInTenant, assertRecordScope } from '../../lib/scope.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/AppError.js';
 import { hashPassword } from '../auth/auth.service.js';
 import { toUserDTO } from '../auth/auth.mapper.js';
 
 const DEFAULT_PASSWORD = 'Salon@2026';
-const include = { branch: { select: { name: true } } };
+const include = { branch: { select: { tenantId: true, name: true } } };
 
 const strip = ({ passwordHash, plainPassword, ...rest }) => rest;
 
-const getOrThrow = async (tx, id) => {
+const getOrThrow = async (tx, id, tenantId) => {
   const user = await tx.user.findUnique({ where: { id }, include });
-  if (!user) throw notFound('USER_NOT_FOUND', `User '${id}' not found.`);
-  return user;
+  return assertRecordScope(user, tenantId, 'user');
 };
 
 /** ADMIN may only manage ACCOUNTANT/STAFF users of their own branch. */
@@ -31,15 +31,17 @@ const assertAdminCanManage = (actor, target, verb) => {
 };
 
 export const listUsers = async (actor, branchId) => {
+  const tenantId = requireTenantId(actor);
   const where = actor.role === 'ADMIN'
-    ? { branchId: actor.branchId }
-    : branchId && branchId !== 'ALL' ? { branchId } : {};
+    ? { tenantId, branchId: actor.branchId }
+    : { tenantId, ...(branchId && branchId !== 'ALL' ? { branchId } : {}) };
   const users = await prisma.user.findMany({ where, include, orderBy: { createdAt: 'asc' } });
   return users.map((u) => toUserDTO(u, actor.role));
 };
 
 export const getUser = async (actor, id) => {
-  const user = await prisma.user.findUnique({ where: { id }, include });
+  const tenantId = requireTenantId(actor);
+  const user = await prisma.user.findFirst({ where: { id, tenantId }, include });
   if (!user) return null;
   if (actor.role === 'ADMIN' && user.branchId !== actor.branchId) {
     throw forbidden('BRANCH_FORBIDDEN', 'Access Denied: Cannot view user from another branch.');
@@ -48,6 +50,7 @@ export const getUser = async (actor, id) => {
 };
 
 export const createUser = async (params, actor) => {
+  const tenantId = requireTenantId(actor);
   const input = { ...params };
 
   if (actor.role === 'ADMIN') {
@@ -62,8 +65,7 @@ export const createUser = async (params, actor) => {
 
   return prisma.$transaction(async (tx) => {
     if (input.branchId) {
-      const branch = await tx.branch.findUnique({ where: { id: input.branchId } });
-      if (!branch) throw notFound('BRANCH_NOT_FOUND', `Branch '${input.branchId}' not found.`);
+      await assertBranchInTenant(tx, input.branchId, tenantId);
     }
 
     const emailOwner = await tx.user.findUnique({ where: { email: input.email } });
@@ -71,7 +73,7 @@ export const createUser = async (params, actor) => {
     // STAFF logins: exactly one login per employee profile.
     if (input.role === 'STAFF') {
       if (!input.staffId) throw badRequest('STAFF_REQUIRED', 'Staff accounts must be linked to a valid employee profile.');
-      const staff = await tx.staff.findUnique({ where: { id: input.staffId }, include: { user: true } });
+      const staff = await tx.staff.findFirst({ where: { id: input.staffId, tenantId }, include: { user: true } });
       if (!staff) throw notFound('STAFF_NOT_FOUND', `Employee profile '${input.staffId}' not found.`);
       if (!staff.isActive) throw badRequest('STAFF_INACTIVE', `Cannot create login for inactive employee '${staff.name}'.`);
       if (staff.branchId !== input.branchId) {
@@ -91,7 +93,7 @@ export const createUser = async (params, actor) => {
         const user = await tx.user.update({ where: { id: staff.user.id }, data, include });
         await tx.staff.update({ where: { id: staff.id }, data: { hasPortalAccess: true } });
         await auditLog(tx, {
-          userId: actor.id, userName: actor.name, action: 'USER_REACTIVATED', entity: 'User',
+          tenantId, userId: actor.id, userName: actor.name, action: 'USER_REACTIVATED', entity: 'User',
           entityId: user.id, branchId: user.branchId, after: strip(user),
         });
         return toUserDTO(user, actor.role);
@@ -106,6 +108,7 @@ export const createUser = async (params, actor) => {
 
     const user = await tx.user.create({
       data: {
+        tenantId,
         name:         input.name,
         email:        input.email,
         role:         input.role,
@@ -125,13 +128,13 @@ export const createUser = async (params, actor) => {
 
     if (input.role === 'ADMIN' && input.branchId) {
       await tx.branch.updateMany({
-        where: { id: input.branchId, assignedAdminId: null },
+        where: { id: input.branchId, tenantId, assignedAdminId: null },
         data: { assignedAdminId: user.id },
       });
     }
 
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: 'USER_CREATED', entity: 'User',
+      tenantId, userId: actor.id, userName: actor.name, action: 'USER_CREATED', entity: 'User',
       entityId: user.id, branchId: user.branchId, after: strip(user),
     });
     return toUserDTO(user, actor.role);
@@ -139,8 +142,9 @@ export const createUser = async (params, actor) => {
 };
 
 export const updateUser = async (id, params, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const target = await getOrThrow(tx, id);
+    const target = await getOrThrow(tx, id, tenantId);
     assertAdminCanManage(actor, target, 'edit');
 
     const data = {};
@@ -159,7 +163,7 @@ export const updateUser = async (id, params, actor) => {
     if (params.isActive !== undefined) {
       data.isActive = Boolean(params.isActive);
       if (data.isActive && target.staffId) {
-        const staff = await tx.staff.findUnique({ where: { id: target.staffId } });
+        const staff = await tx.staff.findFirst({ where: { id: target.staffId, tenantId } });
         if (staff && !staff.isActive) {
           throw badRequest('STAFF_INACTIVE', `Cannot reactivate login: linked employee profile '${staff.name}' is inactive.`);
         }
@@ -183,8 +187,7 @@ export const updateUser = async (id, params, actor) => {
         if (nextRole === 'SUPER_ADMIN' || params.branchId === 'ALL' || !params.branchId) {
           data.branchId = null;
         } else {
-          const branch = await tx.branch.findUnique({ where: { id: params.branchId } });
-          if (!branch) throw notFound('BRANCH_NOT_FOUND', `Branch '${params.branchId}' not found.`);
+          await assertBranchInTenant(tx, params.branchId, tenantId);
           data.branchId = params.branchId;
         }
 
@@ -199,14 +202,14 @@ export const updateUser = async (id, params, actor) => {
         // If target was assigned admin of their previous branch, clear old assignment
         if (target.branchId && data.branchId !== target.branchId) {
           await tx.branch.updateMany({
-            where: { id: target.branchId, assignedAdminId: id },
+            where: { id: target.branchId, tenantId, assignedAdminId: id },
             data: { assignedAdminId: null },
           });
         }
 
         if (data.branchId && (data.role === 'ADMIN' || (!data.role && target.role === 'ADMIN'))) {
           await tx.branch.updateMany({
-            where: { id: data.branchId, assignedAdminId: null },
+            where: { id: data.branchId, tenantId, assignedAdminId: null },
             data: { assignedAdminId: id },
           });
         }
@@ -216,7 +219,7 @@ export const updateUser = async (id, params, actor) => {
     const user = await tx.user.update({ where: { id }, data, include });
     const auditAction = (params.isActive === true && !target.isActive) ? 'USER_REACTIVATED' : 'USER_UPDATED';
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: auditAction, entity: 'User',
+      tenantId, userId: actor.id, userName: actor.name, action: auditAction, entity: 'User',
       entityId: id, branchId: user.branchId, before: strip(target), after: strip(user),
     });
     return toUserDTO(user, actor.role);
@@ -224,8 +227,9 @@ export const updateUser = async (id, params, actor) => {
 };
 
 export const deactivateUser = async (id, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const target = await getOrThrow(tx, id);
+    const target = await getOrThrow(tx, id, tenantId);
 
     if (id === actor.id) {
       throw badRequest('SELF_DEACTIVATION', 'Operation Blocked: You cannot deactivate your own account.');
@@ -243,19 +247,20 @@ export const deactivateUser = async (id, actor) => {
       await tx.staff.update({ where: { id: target.staffId }, data: { hasPortalAccess: false } });
     }
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: 'USER_DEACTIVATED', entity: 'User', entityId: id, branchId: target.branchId,
+      tenantId, userId: actor.id, userName: actor.name, action: 'USER_DEACTIVATED', entity: 'User', entityId: id, branchId: target.branchId,
     });
     return { success: true, message: `User account '${target.name}' (${target.email}) deactivated.` };
   });
 };
 
 export const reactivateUser = async (id, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const target = await getOrThrow(tx, id);
+    const target = await getOrThrow(tx, id, tenantId);
     assertAdminCanManage(actor, target, 'reactivate');
 
     if (target.staffId) {
-      const staff = await tx.staff.findUnique({ where: { id: target.staffId } });
+      const staff = await tx.staff.findFirst({ where: { id: target.staffId, tenantId } });
       if (staff && !staff.isActive) {
         throw badRequest('STAFF_INACTIVE', `Cannot reactivate login: linked employee profile '${staff.name}' is inactive.`);
       }
@@ -264,7 +269,7 @@ export const reactivateUser = async (id, actor) => {
 
     const user = await tx.user.update({ where: { id }, data: { isActive: true }, include });
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: 'USER_REACTIVATED', entity: 'User',
+      tenantId, userId: actor.id, userName: actor.name, action: 'USER_REACTIVATED', entity: 'User',
       entityId: id, branchId: user.branchId, before: strip(target), after: strip(user),
     });
     return { success: true, user: toUserDTO(user, actor.role), message: `User account '${target.name}' (${target.email}) reactivated.` };
@@ -272,8 +277,9 @@ export const reactivateUser = async (id, actor) => {
 };
 
 export const deleteUser = async (id, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const target = await getOrThrow(tx, id);
+    const target = await getOrThrow(tx, id, tenantId);
 
     if (id === actor.id) {
       throw badRequest('SELF_DELETION', 'Operation Blocked: You cannot delete your own account.');
@@ -290,7 +296,7 @@ export const deleteUser = async (id, actor) => {
 
     // Clear branch assignedAdminId if this user is assigned
     await tx.branch.updateMany({
-      where: { assignedAdminId: id },
+      where: { tenantId, assignedAdminId: id },
       data: { assignedAdminId: null },
     });
 
@@ -302,7 +308,7 @@ export const deleteUser = async (id, actor) => {
     await tx.user.delete({ where: { id } });
 
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: 'USER_DELETED', entity: 'User',
+      tenantId, userId: actor.id, userName: actor.name, action: 'USER_DELETED', entity: 'User',
       entityId: id, branchId: target.branchId, before: strip(target),
     });
 
@@ -311,8 +317,9 @@ export const deleteUser = async (id, actor) => {
 };
 
 export const resetUserPassword = async (id, password, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const target = await getOrThrow(tx, id);
+    const target = await getOrThrow(tx, id, tenantId);
     if (actor.role === 'ADMIN') {
       if (target.role === 'SUPER_ADMIN' || target.role === 'ADMIN') {
         throw forbidden('FORBIDDEN', 'Access Denied: Branch Administrators cannot reset credentials for Administrator accounts.');
@@ -332,7 +339,7 @@ export const resetUserPassword = async (id, password, actor) => {
     });
     await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: 'USER_PASSWORD_RESET', entity: 'User', entityId: id, branchId: target.branchId,
+      tenantId, userId: actor.id, userName: actor.name, action: 'USER_PASSWORD_RESET', entity: 'User', entityId: id, branchId: target.branchId,
     });
 
     return {

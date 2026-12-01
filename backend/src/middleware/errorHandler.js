@@ -44,7 +44,7 @@ export const errorHandler = (err, req, res, _next) => {
   return res.status(500).json({
     error: {
       code:    'INTERNAL_ERROR',
-      message: err.message || 'An unexpected error occurred',
+      message: 'An unexpected error occurred',
     },
   });
 };

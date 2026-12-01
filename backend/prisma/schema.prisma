@@ -477,15 +477,15 @@ model TenantEntitlement {
 
 model Sequence {
   id         String  @id @default(uuid())
-  tenantId   String?
+  tenantId   String
   branchCode String
   prefix     String
   year       Int
   lastValue  Int     @default(0)
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
-  @@unique([branchCode, prefix, year])
+
   @@unique([tenantId, branchCode, prefix, year])
   @@index([tenantId])
   @@map("Sequence")
@@ -493,7 +493,7 @@ model Sequence {
 
 model IdempotencyKey {
   key          String   @id
-  tenantId     String?
+  tenantId     String
   userId       String
   route        String
   statusCode   Int      @default(200)
@@ -501,7 +501,7 @@ model IdempotencyKey {
   requestHash  String?
   createdAt    DateTime @default(now())
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, createdAt])
   @@map("IdempotencyKey")
@@ -509,7 +509,7 @@ model IdempotencyKey {
 
 model AuditEvent {
   id        String   @id @default(uuid())
-  tenantId  String?
+  tenantId  String
   branchId  String?
   userId    String
   userName  String
@@ -520,7 +520,7 @@ model AuditEvent {
   after     Json?
   createdAt DateTime @default(now())
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@index([branchId])
   @@index([tenantId, branchId])
@@ -533,14 +533,14 @@ model AuditEvent {
 
 // Key/value system settings (tenantId null = global default; non-null = per-tenant override)
 model SystemSetting {
-  key       String   @id
-  tenantId  String?
+  key       String
+  tenantId  String
   value     String
   updatedAt DateTime @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
-  @@unique([tenantId, key])
+  @@id([tenantId, key])
   @@index([tenantId])
   @@map("SystemSetting")
 }
@@ -551,7 +551,7 @@ model SystemSetting {
 
 model User {
   id            String   @id @default(uuid())
-  tenantId      String?
+  tenantId      String
   name          String
   email         String   @unique
   passwordHash  String
@@ -566,7 +566,7 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  tenant        Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch        Branch?              @relation(fields: [branchId], references: [id])
   staff         Staff?               @relation(fields: [staffId], references: [id])
   refreshTokens RefreshToken[]
@@ -615,9 +615,9 @@ model PasswordResetToken {
 
 model Branch {
   id                    String   @id @default(uuid())
-  tenantId              String?
+  tenantId              String
   name                  String
-  code                  String   @unique
+  code                  String
   address               String
   city                  String
   phone                 String
@@ -636,7 +636,7 @@ model Branch {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
-  tenant                Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant                Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   users                 User[]
   sharedTaxRules        TaxRule[]        @relation("TaxBranches")
   sharedPaymentAccounts PaymentAccount[] @relation("PaymentBranches")
@@ -658,7 +658,7 @@ model Branch {
 model TaxRule {
   branches Branch[] @relation("TaxBranches")
   id              String   @id @default(uuid())
-  tenantId        String?
+  tenantId        String
   branchId        String
   name            String
   rate            Decimal  @db.Decimal(6, 5)
@@ -668,7 +668,7 @@ model TaxRule {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch  @relation(fields: [branchId], references: [id])
 
   @@index([branchId])
@@ -681,7 +681,7 @@ model TaxRule {
 model PaymentAccount {
   branches Branch[] @relation("PaymentBranches")
   id                String             @id @default(uuid())
-  tenantId          String?
+  tenantId          String
   branchId          String
   name              String
   accountType       PaymentAccountType
@@ -693,7 +693,7 @@ model PaymentAccount {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
-  tenant           Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch           Branch            @relation(fields: [branchId], references: [id])
   accountMovements AccountMovement[]
 
@@ -705,7 +705,7 @@ model PaymentAccount {
 
 model ExpenseCategory {
   id          String   @id @default(uuid())
-  tenantId    String?
+  tenantId    String
   branchId    String
   name        String
   description String?
@@ -713,7 +713,7 @@ model ExpenseCategory {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([branchId, name])
   @@unique([tenantId, branchId, name])
@@ -724,8 +724,8 @@ model ExpenseCategory {
 
 model PayrollPolicy {
   id                             String          @id @default(uuid())
-  tenantId                       String?
-  branchId                       String          @unique
+  tenantId                       String
+  branchId                       String @unique
   monthlyAbsenceDivisor          String          @default("30") // '26' | '30' | 'CALENDAR_DAYS' | 'WORKING_DAYS'
   customDivisorDays              Int?
   dailyStaffPaidLeaveEligibility Boolean         @default(true)
@@ -735,7 +735,7 @@ model PayrollPolicy {
   updatedByUserId                String
   updatedAt                      DateTime        @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, branchId])
   @@index([tenantId, branchId])
@@ -748,7 +748,7 @@ model PayrollPolicy {
 
 model Staff {
   id                         String           @id @default(uuid())
-  tenantId                   String?
+  tenantId                   String
   employeeCode               String
   branchId                   String
   name                       String
@@ -783,7 +783,7 @@ model Staff {
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
 
-  tenant              Tenant?                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant              Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch              Branch                     @relation(fields: [branchId], references: [id])
   user                User?
   compensationHistory StaffCompensationHistory[]
@@ -815,12 +815,12 @@ model StaffCompensationHistory {
 
 model ServiceCategory {
   id       String    @id @default(uuid())
-  tenantId String?
+  tenantId String
   branchId String
   name     String
   isActive Boolean   @default(true)
 
-  tenant   Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   services Service[]
 
   @@unique([branchId, name])
@@ -832,7 +832,7 @@ model ServiceCategory {
 
 model Service {
   id                String       @id @default(uuid())
-  tenantId          String?
+  tenantId          String
   branchId          String
   categoryId        String
   code              String
@@ -846,7 +846,7 @@ model Service {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
-  tenant     Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   category   ServiceCategory    @relation(fields: [categoryId], references: [id])
   components PackageComponent[]
 
@@ -859,7 +859,7 @@ model Service {
 
 model Package {
   id                String       @id @default(uuid())
-  tenantId          String?
+  tenantId          String
   branchId          String
   code              String
   name              String
@@ -871,7 +871,7 @@ model Package {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
-  tenant     Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   components PackageComponent[]
 
   @@unique([branchId, code])
@@ -902,7 +902,7 @@ model PackageComponent {
 
 model Client {
   id              String          @id @default(uuid())
-  tenantId        String?
+  tenantId        String
   branchId        String
   name            String
   phone           String
@@ -916,7 +916,7 @@ model Client {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([branchId, phoneNormalized])
   @@unique([tenantId, branchId, phoneNormalized])
@@ -933,8 +933,8 @@ model Client {
 
 model Appointment {
   id                    String            @id @default(uuid())
-  tenantId              String?
-  appointmentNumber     String            @unique
+  tenantId              String
+  appointmentNumber     String
   branchId              String
   clientId              String?
   clientName            String
@@ -966,7 +966,7 @@ model Appointment {
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 
-  tenant      Tenant?                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   items       AppointmentItem[]
   reschedules AppointmentReschedule[]
 
@@ -1058,7 +1058,7 @@ enum CashHolderKind {
 
 model CashDrawer {
   id                String         @id @default(uuid())
-  tenantId          String?
+  tenantId          String
   kind              CashHolderKind @default(DRAWER)
   branchId          String
   custodianUserId   String? // null for the branch vault
@@ -1073,7 +1073,7 @@ model CashDrawer {
   successorDrawerId String?
   createdAt         DateTime       @default(now())
 
-  tenant      Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   movements   DrawerMovement[]
   settlements Settlement[]
 
@@ -1085,7 +1085,7 @@ model CashDrawer {
 
 model DrawerMovement {
   id           String             @id @default(uuid())
-  tenantId     String?
+  tenantId     String
   drawerId     String
   branchId     String
   type         DrawerMovementType
@@ -1099,7 +1099,7 @@ model DrawerMovement {
   userName     String
   createdAt    DateTime           @default(now())
 
-  tenant Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   drawer CashDrawer @relation(fields: [drawerId], references: [id])
 
   @@index([drawerId, createdAt])
@@ -1112,7 +1112,7 @@ model DrawerMovement {
 
 model AccountMovement {
   id           String              @id @default(uuid())
-  tenantId     String?
+  tenantId     String
   accountId    String
   branchId     String
   type         AccountMovementType
@@ -1126,7 +1126,7 @@ model AccountMovement {
   userName     String
   createdAt    DateTime            @default(now())
 
-  tenant  Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   account PaymentAccount @relation(fields: [accountId], references: [id])
 
   @@index([accountId, createdAt])
@@ -1139,8 +1139,8 @@ model AccountMovement {
 
 model CashTransfer {
   id                  String   @id @default(uuid())
-  tenantId            String?
-  transferNumber      String   @unique
+  tenantId            String
+  transferNumber      String
   branchId            String
   fromSource          String   @default("BRANCH_VAULT")
   fromDrawerId        String
@@ -1153,7 +1153,7 @@ model CashTransfer {
   transferredByName   String
   createdAt           DateTime @default(now())
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, transferNumber])
   @@index([branchId])
@@ -1184,8 +1184,8 @@ enum SupplierRefundTreatment {
 
 model InventoryItem {
   id                  String       @id @default(uuid())
-  tenantId            String?
-  sku                 String       @unique
+  tenantId            String
+  sku                 String
   barcode             String?
   name                String
   category            String
@@ -1209,7 +1209,7 @@ model InventoryItem {
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
-  tenant    Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   batches   InventoryBatch[]
   movements StockMovement[]
 
@@ -1220,7 +1220,7 @@ model InventoryItem {
 
 model InventoryBatch {
   id                String      @id @default(uuid())
-  tenantId          String?
+  tenantId          String
   itemId            String
   branchId          String
   batchNumber       String
@@ -1241,7 +1241,7 @@ model InventoryBatch {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
-  tenant    Tenant?         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   item      InventoryItem   @relation(fields: [itemId], references: [id])
   movements StockMovement[]
 
@@ -1253,8 +1253,8 @@ model InventoryBatch {
 
 model StockMovement {
   id                    String            @id @default(uuid())
-  tenantId              String?
-  movementNumber        String            @unique
+  tenantId              String
+  movementNumber        String
   branchId              String
   itemId                String
   batchId               String?
@@ -1272,7 +1272,7 @@ model StockMovement {
   userName              String
   createdAt             DateTime          @default(now())
 
-  tenant Tenant?         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   item   InventoryItem   @relation(fields: [itemId], references: [id])
   batch  InventoryBatch? @relation(fields: [batchId], references: [id])
 
@@ -1287,8 +1287,8 @@ model StockMovement {
 
 model Supplier {
   id             String   @id @default(uuid())
-  tenantId       String?
-  supplierCode   String   @unique
+  tenantId       String
+  supplierCode   String
   name           String
   companyName    String?
   phone          String
@@ -1305,7 +1305,7 @@ model Supplier {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  tenant    Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   ledger    SupplierLedger[]
   purchases Purchase[]
   payments  SupplierPayment[]
@@ -1321,7 +1321,7 @@ model Supplier {
 // Payable ledger: credit increases what we owe, debit reduces it. Payable = Σ credit − Σ debit.
 model SupplierLedger {
   id              String             @id @default(uuid())
-  tenantId        String?
+  tenantId        String
   supplierId      String
   branchId        String
   date            DateTime           @db.Date
@@ -1336,7 +1336,7 @@ model SupplierLedger {
   userName        String
   createdAt       DateTime           @default(now())
 
-  tenant   Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   supplier Supplier @relation(fields: [supplierId], references: [id])
 
   @@index([supplierId, createdAt])
@@ -1347,8 +1347,8 @@ model SupplierLedger {
 
 model Purchase {
   id                    String                @id @default(uuid())
-  tenantId              String?
-  purchaseNumber        String                @unique
+  tenantId              String
+  purchaseNumber        String
   branchId              String
   supplierId            String
   supplierName          String
@@ -1369,7 +1369,7 @@ model Purchase {
   createdByName         String
   createdAt             DateTime              @default(now())
 
-  tenant   Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   supplier Supplier       @relation(fields: [supplierId], references: [id])
   lines    PurchaseLine[]
 
@@ -1405,8 +1405,8 @@ model PurchaseLine {
 
 model SupplierPayment {
   id               String   @id @default(uuid())
-  tenantId         String?
-  paymentNumber    String   @unique
+  tenantId         String
+  paymentNumber    String
   supplierId       String
   branchId         String
   paymentDate      DateTime @db.Date
@@ -1426,7 +1426,7 @@ model SupplierPayment {
   reversalReason   String?
   reversalDate     DateTime? @db.Date
 
-  tenant   Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   supplier Supplier @relation(fields: [supplierId], references: [id])
 
   @@unique([tenantId, paymentNumber])
@@ -1438,8 +1438,8 @@ model SupplierPayment {
 
 model SupplierReturn {
   id               String                  @id @default(uuid())
-  tenantId         String?
-  returnNumber     String                  @unique
+  tenantId         String
+  returnNumber     String
   branchId         String
   supplierId       String
   purchaseId       String?
@@ -1455,7 +1455,7 @@ model SupplierReturn {
   createdByName    String
   createdAt        DateTime                @default(now())
 
-  tenant   Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant   Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   supplier Supplier             @relation(fields: [supplierId], references: [id])
   lines    SupplierReturnLine[]
 
@@ -1485,8 +1485,8 @@ model SupplierReturnLine {
 
 model StockSettlement {
   id               String    @id @default(uuid())
-  tenantId         String?
-  settlementNumber String    @unique
+  tenantId         String
+  settlementNumber String
   branchId         String
   countDate        DateTime  @db.Date
   notes            String?
@@ -1498,7 +1498,7 @@ model StockSettlement {
   createdAt        DateTime  @default(now())
   postedAt         DateTime?
 
-  tenant Tenant?               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   lines  StockSettlementLine[]
 
   @@unique([tenantId, settlementNumber])
@@ -1540,8 +1540,8 @@ model Invoice {
   booking               Booking?         @relation(fields: [bookingId], references: [id])
   advanceAdjusted       Decimal          @default(0) @db.Decimal(14, 2)
   id                    String           @id @default(uuid())
-  tenantId              String?
-  invoiceNumber         String           @unique
+  tenantId              String
+  invoiceNumber         String
   branchId              String
   appointmentId         String?          @unique
   date                  DateTime         @db.Date
@@ -1572,7 +1572,7 @@ model Invoice {
   notes                 String?
   createdAt             DateTime         @default(now())
 
-  tenant   Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   lines    InvoiceLine[]
   payments InvoicePayment[]
   refunds  InvoiceRefund[]
@@ -1660,8 +1660,8 @@ model InvoiceLineBatch {
 
 model InvoicePayment {
   id                  String        @id @default(uuid())
-  tenantId            String?
-  receiptNumber       String?       @unique
+  tenantId            String
+  receiptNumber       String?
   invoiceId           String
   branchId            String
   date                DateTime      @db.Date
@@ -1688,7 +1688,7 @@ model InvoicePayment {
   reversalReason      String?
   reversalDate        DateTime? @db.Date
 
-  tenant  Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant  Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   invoice Invoice @relation(fields: [invoiceId], references: [id])
 
   @@unique([tenantId, receiptNumber])
@@ -1702,7 +1702,7 @@ model InvoicePayment {
 // Commission is a dated event stream: EARN on posting, REVERSAL on refund (spec §4).
 model CommissionEvent {
   id              String              @id @default(uuid())
-  tenantId        String?
+  tenantId        String
   branchId        String
   staffId         String
   invoiceId       String
@@ -1717,7 +1717,7 @@ model CommissionEvent {
   consumedByRunId String?
   createdAt       DateTime            @default(now())
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@index([branchId, staffId, eventDate])
   @@index([tenantId, branchId])
@@ -1728,8 +1728,8 @@ model CommissionEvent {
 
 model InvoiceRefund {
   id                  String         @id @default(uuid())
-  tenantId            String?
-  refundNumber        String         @unique
+  tenantId            String
+  refundNumber        String
   invoiceId           String
   type                RefundType
   refundDate          DateTime       @db.Date
@@ -1746,7 +1746,7 @@ model InvoiceRefund {
   byName              String
   createdAt           DateTime       @default(now())
 
-  tenant  Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   invoice Invoice      @relation(fields: [invoiceId], references: [id])
   lines   RefundLine[]
 
@@ -1778,8 +1778,8 @@ model RefundLine {
 
 model Expense {
   id                       String        @id @default(uuid())
-  tenantId                 String?
-  voucherNumber            String        @unique // DFT-… while draft, EXP-… once posted, REV-… for reversal records
+  tenantId                 String
+  voucherNumber            String // DFT-… while draft, EXP-… once posted, REV-… for reversal records
   branchId                 String
   expenseDate              DateTime      @db.Date
   time                     String
@@ -1813,7 +1813,7 @@ model Expense {
   createdAt                DateTime      @default(now())
   updatedAt                DateTime      @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, voucherNumber])
   @@index([branchId, expenseDate])
@@ -1829,8 +1829,8 @@ model Expense {
 
 model Settlement {
   id                         String           @id @default(uuid())
-  tenantId                   String?
-  settlementNumber           String           @unique
+  tenantId                   String
+  settlementNumber           String
   branchId                   String
   drawerId                   String
   date                       DateTime         @db.Date
@@ -1859,7 +1859,7 @@ model Settlement {
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
 
-  tenant Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   drawer CashDrawer @relation(fields: [drawerId], references: [id])
 
   @@unique([tenantId, settlementNumber])
@@ -1871,8 +1871,8 @@ model Settlement {
 
 model CashVarianceAdjustment {
   id               String   @id @default(uuid())
-  tenantId         String?
-  adjustmentNumber String   @unique
+  tenantId         String
+  adjustmentNumber String
   settlementId     String
   settlementNumber String
   branchId         String
@@ -1884,7 +1884,7 @@ model CashVarianceAdjustment {
   approvedByName   String
   createdAt        DateTime @default(now())
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, adjustmentNumber])
   @@index([settlementId])
@@ -1898,7 +1898,7 @@ model CashVarianceAdjustment {
 
 model AttendanceRecord {
   id                  String           @id @default(uuid())
-  tenantId            String?
+  tenantId            String
   branchId            String
   staffId             String
   workDate            DateTime         @db.Date
@@ -1922,7 +1922,7 @@ model AttendanceRecord {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
-  tenant      Tenant?                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   punches     AttendancePunch[]
   corrections AttendanceCorrection[]
 
@@ -1966,8 +1966,8 @@ model AttendanceCorrection {
 
 model LeaveRecord {
   id                 String    @id @default(uuid())
-  tenantId           String?
-  leaveNumber        String    @unique
+  tenantId           String
+  leaveNumber        String
   branchId           String
   staffId            String
   startDate          DateTime  @db.Date
@@ -1984,7 +1984,7 @@ model LeaveRecord {
   cancelledByName    String?
   cancellationReason String?
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, leaveNumber])
   @@index([branchId, staffId])
@@ -1997,12 +1997,12 @@ model LeaveRecord {
 
 model BranchHoliday {
   id       String   @id @default(uuid())
-  tenantId String?
+  tenantId String
   branchId String
   date     DateTime @db.Date
   title    String
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([branchId, date])
   @@unique([tenantId, branchId, date])
@@ -2017,8 +2017,8 @@ model BranchHoliday {
 
 model OvertimeRecord {
   id                 String         @id @default(uuid())
-  tenantId           String?
-  overtimeNumber     String         @unique
+  tenantId           String
+  overtimeNumber     String
   branchId           String
   staffId            String
   workDate           DateTime       @db.Date
@@ -2046,7 +2046,7 @@ model OvertimeRecord {
   cancellationReason String?
   payrollRunId       String?
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, overtimeNumber])
   @@index([branchId, staffId])
@@ -2063,7 +2063,7 @@ model OvertimeRecord {
 // lock consumed overtime and recognise the salary liability. Payments move money; reversals restore it.
 model PayrollRun {
   id                 String           @id @default(uuid())
-  tenantId           String?
+  tenantId           String
   payrollNumber      String           @default("DRAFT")
   branchId           String
   month              String           // YYYY-MM
@@ -2081,7 +2081,7 @@ model PayrollRun {
   cancellationReason String?
   notes              String?
 
-  tenant   Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   payslips Payslip[]
   payments PayrollPayment[]
 
@@ -2110,8 +2110,8 @@ model Payslip {
 
 model PayrollPayment {
   id                String    @id @default(uuid())
-  tenantId          String?
-  paymentNumber     String    @unique
+  tenantId          String
+  paymentNumber     String
   runId             String
   payslipId         String
   staffId           String
@@ -2135,7 +2135,7 @@ model PayrollPayment {
   reversedByName    String?
   reversalReason    String?
 
-  tenant  Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant  Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   run     PayrollRun @relation(fields: [runId], references: [id])
   payslip Payslip    @relation(fields: [payslipId], references: [id])
   commissionPayments CommissionPayment[]
@@ -2151,7 +2151,7 @@ model PayrollPayment {
 // Recurring monthly allowances (transport, food, etc.) added to every payslip while active.
 model StaffAllowance {
   id              String   @id @default(uuid())
-  tenantId        String?
+  tenantId        String
   branchId        String
   staffId         String
   name            String
@@ -2162,7 +2162,7 @@ model StaffAllowance {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@index([staffId])
   @@index([tenantId, branchId])
@@ -2173,7 +2173,7 @@ model StaffAllowance {
 // Editable until the month's payroll is finalized; then locked to that run.
 model PayrollAdjustment {
   id                String    @id @default(uuid())
-  tenantId          String?
+  tenantId          String
   branchId          String
   staffId           String
   month             String    // YYYY-MM
@@ -2190,7 +2190,7 @@ model PayrollAdjustment {
   cancelledByUserId String?
   cancelledByName   String?
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@index([branchId, month])
   @@index([tenantId, branchId])
@@ -2202,8 +2202,8 @@ model PayrollAdjustment {
 // through payroll deductions. Balance = amount − Σ ACTIVE recoveries.
 model SalaryAdvance {
   id                String    @id @default(uuid())
-  tenantId          String?
-  advanceNumber     String    @unique
+  tenantId          String
+  advanceNumber     String
   branchId          String
   staffId           String
   staffName         String
@@ -2225,7 +2225,7 @@ model SalaryAdvance {
   reversedByName    String?
   reversalReason    String?
 
-  tenant     Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   recoveries AdvanceRecovery[]
 
   @@unique([tenantId, advanceNumber])
@@ -2255,7 +2255,7 @@ model AdvanceRecovery {
 // Commission runs consume dated CommissionEvent rows (EARN/REVERSAL) — never re-derived from invoices.
 model CommissionRun {
   id                 String              @id @default(uuid())
-  tenantId           String?
+  tenantId           String
   commissionNumber   String              @default("DRAFT")
   branchId           String
   startDate          DateTime            @db.Date
@@ -2272,7 +2272,7 @@ model CommissionRun {
   cancelledByName    String?
   cancellationReason String?
 
-  tenant     Tenant?               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   statements CommissionStatement[]
   payments   CommissionPayment[]
 
@@ -2301,8 +2301,8 @@ model CommissionStatement {
 
 model CommissionPayment {
   id                String    @id @default(uuid())
-  tenantId          String?
-  paymentNumber     String    @unique
+  tenantId          String
+  paymentNumber     String
   runId             String
   statementId       String
   staffId           String
@@ -2326,7 +2326,7 @@ model CommissionPayment {
   reversedByName    String?
   reversalReason    String?
 
-  tenant    Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   run       CommissionRun       @relation(fields: [runId], references: [id])
   statement CommissionStatement @relation(fields: [statementId], references: [id])
   payrollPayment PayrollPayment? @relation(fields: [payrollPaymentId], references: [id])
@@ -2354,8 +2354,8 @@ model CommissionPayment {
 
 model TipReceipt {
   id                 String        @id @default(uuid())
-  tenantId           String?
-  receiptNumber      String        @unique
+  tenantId           String
+  receiptNumber      String
   branchId           String
   invoiceId          String
   invoiceNumber      String
@@ -2377,7 +2377,7 @@ model TipReceipt {
   status             TipStatus     @default(UNALLOCATED)
   createdAt          DateTime      @default(now())
 
-  tenant      Tenant?         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   allocations TipAllocation[]
 
   @@unique([tenantId, receiptNumber])
@@ -2393,8 +2393,8 @@ model TipReceipt {
 // payouts move money; reversals are dated events that restore the liability.
 model TipAllocation {
   id                String    @id @default(uuid())
-  tenantId          String?
-  allocationNumber  String    @unique
+  tenantId          String
+  allocationNumber  String
   branchId          String
   receiptId         String
   staffId           String
@@ -2414,7 +2414,7 @@ model TipAllocation {
   notes             String?
   createdAt         DateTime  @default(now())
 
-  tenant  Tenant?     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   receipt TipReceipt  @relation(fields: [receiptId], references: [id])
   payouts TipPayout[]
 
@@ -2428,8 +2428,8 @@ model TipAllocation {
 
 model TipPayout {
   id                        String    @id @default(uuid())
-  tenantId                  String?
-  payoutNumber              String    @unique
+  tenantId                  String
+  payoutNumber              String
   branchId                  String
   allocationId              String
   staffId                   String
@@ -2454,7 +2454,7 @@ model TipPayout {
   notes                     String?
   createdAt                 DateTime  @default(now())
 
-  tenant     Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   allocation TipAllocation @relation(fields: [allocationId], references: [id])
 
   @@unique([tenantId, payoutNumber])
@@ -2470,7 +2470,7 @@ model TipPayout {
 
 model Device {
   id               String               @id @default(uuid())
-  tenantId         String?
+  tenantId         String
   branchId         String
   name             String
   deviceType       DeviceType
@@ -2492,7 +2492,7 @@ model Device {
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 
-  tenant Tenant?     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch      @relation(fields: [branchId], references: [id])
   logs   DeviceLog[]
 
@@ -2505,7 +2505,7 @@ model Device {
 
 model DeviceLog {
   id        String   @id @default(uuid())
-  tenantId  String?
+  tenantId  String
   deviceId  String
   branchId  String
   eventType String   // HEARTBEAT | PUNCH_SYNC | PRINT_JOB | TEST_PING | ERROR | CONFIG_UPDATE
@@ -2514,7 +2514,7 @@ model DeviceLog {
   payload   Json?
   createdAt DateTime @default(now())
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   device Device  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([deviceId])
@@ -2538,8 +2538,8 @@ enum BookingStatus {
 
 model Booking {
   id                  String @id @default(uuid())
-  tenantId            String?
-  bookingNumber       String @unique
+  tenantId            String
+  bookingNumber       String
   branchId            String
   clientId            String
   clientName          String
@@ -2569,7 +2569,7 @@ model Booking {
   updatedByName       String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
-  tenant              Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant              Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   items               BookingItem[]
   payments            BookingPayment[]
   history             BookingHistory[]
@@ -2612,11 +2612,11 @@ model BookingItem {
 
 model BookingPayment {
   id                 String @id @default(uuid())
-  tenantId           String?
-  receiptNumber      String @unique
+  tenantId           String
+  receiptNumber      String
   bookingId          String
   booking            Booking @relation(fields: [bookingId], references: [id])
-  tenant             Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant             Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId           String
   isRefund           Boolean @default(false)
   amount             Decimal @db.Decimal(14, 2)

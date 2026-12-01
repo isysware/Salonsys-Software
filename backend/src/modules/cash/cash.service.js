@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/cash/cash.service.js
 // The money core. Every cash or bank movement in the system goes through this module:
 //   • cash  → DrawerMovement on a holder (user DRAWER or branch VAULT)
@@ -20,7 +21,7 @@ import { toCashDrawerDTO, toDrawerMovementDTO, toCashTransferDTO, toAccountMovem
 
 /** Row-lock a cash holder for the rest of the transaction (serialises concurrent postings). */
 export const lockHolder = async (tx, holderId) => {
-  await tx.$executeRaw`SELECT 1 FROM "CashDrawer" WHERE id = ${holderId} FOR UPDATE`;
+  await tx.$executeRaw`SELECT 1 FROM "CashDrawer" WHERE id = ${holderId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
   const holder = await tx.cashDrawer.findUnique({ where: { id: holderId } });
   if (!holder) throw notFound('DRAWER_NOT_FOUND', `Cash drawer '${holderId}' not found.`);
   return holder;
@@ -125,7 +126,7 @@ export const postAccountMovement = async (tx, m) => {
   const amount = round2(m.amount);
   if (amount.lessThanOrEqualTo(0)) throw badRequest('INVALID_AMOUNT', 'Account movement amount must be positive.');
 
-  await tx.$executeRaw`SELECT 1 FROM "PaymentAccount" WHERE id = ${m.accountId} FOR UPDATE`;
+  await tx.$executeRaw`SELECT 1 FROM "PaymentAccount" WHERE id = ${m.accountId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
   const account = await tx.paymentAccount.findUnique({ where: { id: m.accountId }, include: { branches: true } });
   if (!account || (account.branchId !== m.branchId && !account.branches.some((b) => b.id === m.branchId)) || !account.isActive) {
     throw badRequest('ACCOUNT_INVALID', `Payment account '${m.accountId}' is invalid or deactivated for this branch.`);

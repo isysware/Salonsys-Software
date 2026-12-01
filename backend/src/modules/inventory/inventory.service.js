@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/inventory/inventory.service.js
 // Items, batches (cost layers), suppliers + payable ledger, purchases (landed cost), supplier
 // returns, manual stock-out, physical stock count, summary and COGS. Spec §5–§6.
@@ -53,9 +54,10 @@ export const listItems = async (actor, { branchId, itemType, category, search, i
   return items.filter((i) => !b || availableIn(i, b)).map(toItemDTO);
 };
 
-export const getItem = async (id) => {
+export const getItem = async (id, actor) => {
   const item = await prisma.inventoryItem.findUnique({ where: { id } });
   if (!item) throw notFound('ITEM_NOT_FOUND', `Inventory item '${id}' not found.`);
+  if (actor.role !== 'SUPER_ADMIN' && !availableIn(item, actor.branchId)) throw forbidden('BRANCH_FORBIDDEN', 'Inventory item unavailable in this branch.');
   return toItemDTO(item);
 };
 
@@ -395,7 +397,7 @@ export const paySupplier = async (input, actor, request) => {
   return paymentPosting(actor, request, async (tx) => {
     if (!amount.isFinite() || amount.lessThanOrEqualTo(0)) throw badRequest('INVALID_AMOUNT', 'Payment amount must be positive.');
     if (!['CASH', 'ONLINE'].includes(method) || !input.paymentDate) throw badRequest('PAYMENT_REQUIRED', 'Payment date and method are required.');
-    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const branch = await activeBranch(tx, branchId);
     const supplier = await loadSupplier(tx, actor, input.supplierId);
     if (!supplier.isActive) throw badRequest('SUPPLIER_INACTIVE', `Supplier '${supplier.name}' is deactivated.`);
@@ -557,7 +559,7 @@ export const getPurchase = async (actor, id) => {
 export const createPurchase = async (input, actor, request) => {
   const branchId = resolveWriteBranch(actor, input.branchId, 'Access Denied: Cannot post purchases for another branch.');
   return paymentPosting(actor, request, async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const branch = await activeBranch(tx, branchId);
     const supplier = await loadSupplier(tx, actor, input.supplierId);
     if (!supplier.isActive) throw badRequest('SUPPLIER_INACTIVE', `Supplier '${supplier.name}' is invalid or deactivated.`);
@@ -838,7 +840,7 @@ export const recordSupplierRefund = async (input, actor) => {
 
   return prisma.$transaction(async (tx) => {
     const date = dateOnly(input.refundDate || (await getBusinessDate(tx)));
-    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const supplier = await loadSupplier(tx, actor, input.supplierId);
     if (!supplier.isActive) throw badRequest('SUPPLIER_INACTIVE', `Supplier '${supplier.name}' is deactivated.`);
 
@@ -998,7 +1000,7 @@ export const createStockSettlement = async (input, actor) => {
       const item = await tx.inventoryItem.findUnique({ where: { id: l.itemId } });
       if (!item) throw badRequest('ITEM_INVALID', `Item '${l.itemId}' not found.`);
       // Counts are per batch (cost layer). Without a batch id the item's oldest layer is used.
-      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE "itemId" = ${item.id} AND "branchId" = ${branchId} FOR UPDATE`;
+      await tx.$executeRaw`SELECT 1 FROM "InventoryBatch" WHERE "itemId" = ${item.id} AND "branchId" = ${branchId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
       const batch = l.batchId
         ? await tx.inventoryBatch.findFirst({ where: { id: l.batchId, itemId: item.id, branchId } })
         : await tx.inventoryBatch.findFirst({ where: { itemId: item.id, branchId }, orderBy: [{ remainingQuantity: 'desc' }, { receivedDate: 'asc' }] });
@@ -1150,7 +1152,7 @@ export const cogsReport = async (actor, { branchId, startDate, endDate } = {}) =
 };
 
 export const reverseSupplierPayment = (input, actor, request) => paymentPosting(actor, request, async (tx) => {
-  await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} FOR UPDATE`;
+  await tx.$executeRaw`SELECT 1 FROM "Supplier" WHERE id = ${input.supplierId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
   const payment = await tx.supplierPayment.findUnique({ where: { id: input.paymentId } });
   if (!payment || payment.supplierId !== input.supplierId) throw notFound('PAYMENT_NOT_FOUND', 'Supplier payment not found.');
   assertBranchAccess(actor, payment.branchId);

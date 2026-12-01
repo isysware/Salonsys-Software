@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/expenses/expenses.service.js
 // Expense vouchers: drafts → posted (money leaves a cash drawer or bank account) → reversed.
 // Posted vouchers are never edited or deleted; a reversal is a separate dated REV voucher.
@@ -204,7 +205,7 @@ export const reverseExpense = async (id, reason, actor) => {
     throw forbidden('FORBIDDEN', 'Access Denied: Only Super Admin and Branch Admin can reverse posted expenses.');
   }
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "Expense" WHERE id = ${id} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Expense" WHERE id = ${id} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const e = await tx.expense.findUnique({ where: { id } });
     if (!e) throw notFound('EXPENSE_NOT_FOUND', 'Expense not found.');
     assertBranchAccess(actor, e.branchId, 'Access Denied: Cannot reverse expenses from another branch.');

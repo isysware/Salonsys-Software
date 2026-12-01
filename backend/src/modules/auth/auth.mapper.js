@@ -11,6 +11,9 @@ export const toUserDTO = (user, actorRole) => {
   const isSuper = user.role === 'SUPER_ADMIN';
   return {
     id:         user.id,
+    tenantId:   user.tenantId,
+    tenantSlug: opt(user.tenant?.slug),
+    tenantName: opt(user.tenant?.name),
     name:       user.name,
     email:      user.email,
     role:       user.role,
@@ -30,5 +33,7 @@ export const toSessionDTO = (user, accessToken) => ({
   user:           toUserDTO(user),
   token:          accessToken,
   loginTime:      new Date().toISOString(),
+  tenantId:       user.tenantId,
+  tenantSlug:     opt(user.tenant?.slug),
   activeBranchId: user.role === 'SUPER_ADMIN' ? 'ALL' : user.branchId,
 });

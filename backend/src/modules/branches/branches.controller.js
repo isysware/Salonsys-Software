@@ -31,7 +31,7 @@ export const unassignAdmin = asyncHandler(async (req, res) => {
 });
 
 export const blockers = asyncHandler(async (req, res) => {
-  res.json({ data: await service.checkDeactivationBlockers(req.params.id) });
+  res.json({ data: await service.checkDeactivationBlockers(req.params.id, undefined, req.user.tenantId) });
 });
 
 export const deactivate = asyncHandler(async (req, res) => {

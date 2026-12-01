@@ -1,3 +1,4 @@
+import { requireTenantId as rawTenantId } from '../../lib/scope.js';
 // src/modules/pos/pos.refund.js
 // Refunds & voids (spec §12). The original invoice is never edited or deleted — each correction is a
 // dated InvoiceRefund event that reverses: net sales, tax (at the original rate snapshot), commission
@@ -47,7 +48,7 @@ export const refundInvoice = async (input, actor) => {
     throw forbidden('FORBIDDEN', 'Access Denied: Only administrators can approve refunds and voids.');
   }
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
     const invoice = await tx.invoice.findUnique({ where: { id: input.invoiceId }, include: refundInclude });
     if (!invoice) throw badRequest('INVOICE_NOT_FOUND', `Invoice '${input.invoiceId}' not found.`);
     assertBranchAccess(actor, invoice.branchId, 'Access Denied: Cannot refund invoices of another branch.');

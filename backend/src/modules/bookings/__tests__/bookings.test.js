@@ -29,17 +29,19 @@ vi.mock('../../../config/prisma.js', () => ({ default: mockPrisma }));
 import { env } from '../../../config/env.js';
 import app from '../../../app.js';
 
-const signToken = (sub) => jwt.sign({ sub }, env.jwtAccessSecret, { expiresIn: '15m' });
+const signToken = (sub) => jwt.sign({ sub, tenantId: 'tenant-test' }, env.jwtAccessSecret, { expiresIn: '15m' });
 
 const adminBranch1 = {
   id: 'user-admin-1',
   name: 'Gulberg Admin',
   email: 'admin@example.com',
   role: 'ADMIN',
+  tenantId: 'tenant-test',
+  tenant: { id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true },
   isActive: true,
   branchId: 'branch-1',
   staffId: null,
-  branch: { name: 'Gulberg Branch', isActive: true },
+  branch: { tenantId: 'tenant-test', name: 'Gulberg Branch', isActive: true },
   staff: null,
 };
 

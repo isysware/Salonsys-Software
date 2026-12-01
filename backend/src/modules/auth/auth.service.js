@@ -7,10 +7,14 @@ import crypto        from 'crypto';
 import prisma        from '../../config/prisma.js';
 import { env }       from '../../config/env.js';
 import { auditLog }  from '../../lib/audit.js';
+import { runWithoutTenantScope } from '../../lib/tenantContext.js';
 import { unauthorized, forbidden, badRequest } from '../../lib/AppError.js';
 
 const BCRYPT_ROUNDS = 12;
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const BLOCKED_TENANT_STATUSES = new Set(['SUSPENDED', 'CANCELLED']);
+const BLOCKED_SUBSCRIPTION_STATUSES = new Set(['SUSPENDED', 'CANCELLED', 'EXPIRED']);
 
 const PORTAL_NAMES = {
   SUPER_ADMIN: 'Super Administrator',
@@ -23,14 +27,14 @@ const PORTAL_NAMES = {
 
 const signAccessToken = (user) =>
   jwt.sign(
-    { sub: user.id, role: user.role, branchId: user.branchId, staffId: user.staffId },
+    { sub: user.id, tenantId: user.tenantId, role: user.role, branchId: user.branchId, staffId: user.staffId },
     env.jwtAccessSecret,
     { expiresIn: env.jwtAccessExpires }
   );
 
 // jti makes every refresh token unique even when two are issued in the same second.
-const signRefreshToken = (userId) =>
-  jwt.sign({ sub: userId, jti: crypto.randomUUID() }, env.jwtRefreshSecret, { expiresIn: env.jwtRefreshExpires });
+const signRefreshToken = (userId, tenantId) =>
+  jwt.sign({ sub: userId, tenantId, jti: crypto.randomUUID() }, env.jwtRefreshSecret, { expiresIn: env.jwtRefreshExpires });
 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
@@ -43,15 +47,60 @@ export const REFRESH_COOKIE_OPTIONS = {
   path:     '/',
 };
 
-const userInclude = { branch: { select: { name: true, isActive: true } }, staff: true };
+const userInclude = {
+  tenant: {
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      status: true,
+      isActive: true,
+      customDomain: true,
+      entitlement: { select: { subscriptionStatus: true } },
+    },
+  },
+  branch: { select: { tenantId: true, name: true, isActive: true } },
+  staff:  true,
+};
+
+export const resolveRequestedTenant = async ({ tenantSlug, host }) => {
+  tenantSlug ||= process.env.DEFAULT_TENANT_SLUG;
+  if (tenantSlug) {
+    const slug = String(tenantSlug).trim().toLowerCase();
+    const tenant = await prisma.tenant.findUnique({ where: { slug } });
+    return { requested: true, tenant };
+  }
+  const hostname = String(host || '').split(':')[0].trim().toLowerCase();
+  const baseDomain = process.env.TENANT_BASE_DOMAIN?.trim().toLowerCase();
+  if (baseDomain && hostname.endsWith('.' + baseDomain)) {
+    const slug = hostname.slice(0, -(baseDomain.length + 1));
+    return { requested: true, tenant: await prisma.tenant.findUnique({ where: { slug } }) };
+  }
+  if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('[')) {
+    return { requested: false, tenant: null };
+  }
+  const byDomain = await prisma.tenant.findUnique({ where: { customDomain: hostname } });
+  if (byDomain) return { requested: true, tenant: byDomain };
+  return { requested: false, tenant: null };
+};
 
 /**
  * Shared session-eligibility rules (used by login, refresh and every authenticated request).
- * Mirrors the frontend mock: inactive branch or revoked staff portal access ends the session.
+ * Validates tenant status, subscription status, user status, branch ownership/status, and staff portal access.
  * @returns {string|null} error message, or null when the user may hold a session
  */
 export const sessionBlockReason = (user) => {
   if (!user || !user.isActive) return 'Account is inactive or no longer exists.';
+  if (!user.tenantId || !user.tenant) return 'Access Denied: Account is not assigned to a valid salon workspace.';
+  if (!user.tenant.isActive || BLOCKED_TENANT_STATUSES.has(user.tenant.status)) {
+    return `Access Denied: Salon workspace '${user.tenant.name}' is currently ${String(user.tenant.status || 'inactive').toLowerCase()}.`;
+  }
+  if (user.tenant.entitlement && BLOCKED_SUBSCRIPTION_STATUSES.has(user.tenant.entitlement.subscriptionStatus)) {
+    return `Access Denied: Salon subscription for '${user.tenant.name}' is currently ${String(user.tenant.entitlement.subscriptionStatus).toLowerCase()}.`;
+  }
+  if (user.branch && user.branch.tenantId && user.branch.tenantId !== user.tenantId) {
+    return 'Access Denied: Assigned branch does not belong to the user salon.';
+  }
   if (user.role !== 'SUPER_ADMIN') {
     if (!user.branch) return 'Access Denied: The assigned salon branch does not exist.';
     if (!user.branch.isActive) return `Access Denied: Branch '${user.branch.name}' is currently deactivated.`;
@@ -59,6 +108,7 @@ export const sessionBlockReason = (user) => {
   if (user.role === 'STAFF') {
     const staff = user.staff;
     if (!staff) return 'Access Denied: Account is not linked to an employee profile.';
+    if (staff.tenantId && staff.tenantId !== user.tenantId) return 'Access Denied: Employee profile does not belong to the user salon.';
     if (!staff.isActive) return `Access Denied: Employee '${staff.name}' is currently inactive.`;
     if (!staff.hasPortalAccess) return `Access Denied: Portal access has been revoked for employee '${staff.name}'.`;
     if (staff.branchId !== user.branchId) return 'Access Denied: Employee branch does not match login account branch.';
@@ -66,10 +116,10 @@ export const sessionBlockReason = (user) => {
   return null;
 };
 
-const issueRefreshToken = async (tx, userId, res) => {
-  const refreshToken = signRefreshToken(userId);
+const issueRefreshToken = async (tx, user, res) => {
+  const refreshToken = signRefreshToken(user.id, user.tenantId);
   await tx.refreshToken.create({
-    data: { userId, tokenHash: hashToken(refreshToken), expiresAt: new Date(Date.now() + REFRESH_TTL_MS) },
+    data: { userId: user.id, tokenHash: hashToken(refreshToken), expiresAt: new Date(Date.now() + REFRESH_TTL_MS) },
   });
   res.cookie(REFRESH_COOKIE, refreshToken, REFRESH_COOKIE_OPTIONS);
 };
@@ -77,47 +127,60 @@ const issueRefreshToken = async (tx, userId, res) => {
 // ── Auth Service ─────────────────────────────────────────────────────────────
 
 /**
- * Login — validates credentials, portal match and session eligibility, then issues tokens.
- * Identifier may be the email or the user id (same as the frontend mock).
+ * Login — validates credentials, tenant context, portal match and session eligibility, then issues tokens.
+ * Identifier may be the email or the user id.
  */
-export const login = async ({ identifier, password, portal }, res) => {
-  const user = await prisma.user.findFirst({
-    where:   { OR: [{ email: identifier }, { id: identifier }] },
-    include: userInclude,
-  });
-
-  // Same error for "not found" and "wrong password" — prevents user enumeration
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-    throw unauthorized('INVALID_CREDENTIALS', 'Invalid login identifier or password. Please check your credentials.');
-  }
-
-  if (!user.isActive) {
-    throw forbidden('ACCOUNT_DISABLED', `Account Disabled: The login credentials for '${user.email}' have been deactivated. Access denied.`);
-  }
-
-  if (portal !== user.role && !(user.role === 'SUPER_ADMIN' && portal === 'ADMIN')) {
-    throw forbidden(
-      'PORTAL_MISMATCH',
-      `Portal Mismatch: The account '${user.email}' is designated as a ${PORTAL_NAMES[user.role]}. ` +
-        `You selected the ${PORTAL_NAMES[portal]} portal. Please switch to the ${PORTAL_NAMES[user.role]} portal.`
-    );
-  }
-
-  const blocked = sessionBlockReason(user);
-  if (blocked) throw forbidden('SESSION_NOT_ALLOWED', blocked);
-
-  await prisma.$transaction(async (tx) => {
-    await issueRefreshToken(tx, user.id, res);
-    await auditLog(tx, {
-      userId: user.id, userName: user.name, action: 'LOGIN', entity: 'User', entityId: user.id, branchId: user.branchId,
+export const login = async ({ identifier, password, portal, tenantSlug, host }, res) => {
+  return runWithoutTenantScope(async () => {
+    const { requested, tenant: requestedTenant } = await resolveRequestedTenant({ tenantSlug, host });
+    const user = await prisma.user.findFirst({
+      where:   { OR: [{ email: identifier }, { id: identifier }] },
+      include: userInclude,
     });
-  });
 
-  return { user, accessToken: signAccessToken(user) };
+    // Same error for "not found", unknown tenantSlug, and wrong password — prevents enumeration
+    if ((requested && !requestedTenant) || !user || !(await bcrypt.compare(password, user.passwordHash))) {
+      throw unauthorized('INVALID_CREDENTIALS', 'Invalid login identifier or password. Please check your credentials.');
+    }
+
+    if (requestedTenant && user.tenantId !== requestedTenant.id) {
+      throw forbidden('TENANT_MISMATCH', 'This account does not belong to the requested salon workspace.');
+    }
+
+    if (!user.isActive) {
+      throw forbidden('ACCOUNT_DISABLED', `Account Disabled: The login credentials for '${user.email}' have been deactivated. Access denied.`);
+    }
+
+    if (portal !== user.role && !(user.role === 'SUPER_ADMIN' && portal === 'ADMIN')) {
+      throw forbidden(
+        'PORTAL_MISMATCH',
+        `Portal Mismatch: The account '${user.email}' is designated as a ${PORTAL_NAMES[user.role]}. ` +
+          `You selected the ${PORTAL_NAMES[portal]} portal. Please switch to the ${PORTAL_NAMES[user.role]} portal.`
+      );
+    }
+
+    const blocked = sessionBlockReason(user);
+    if (blocked) throw forbidden('SESSION_NOT_ALLOWED', blocked);
+
+    await prisma.$transaction(async (tx) => {
+      await issueRefreshToken(tx, user, res);
+      await auditLog(tx, {
+        tenantId: user.tenantId,
+        userId: user.id,
+        userName: user.name,
+        action: 'LOGIN',
+        entity: 'User',
+        entityId: user.id,
+        branchId: user.branchId,
+      });
+    });
+
+    return { user, accessToken: signAccessToken(user) };
+  });
 };
 
-/** Refresh — rotates the refresh token (httpOnly cookie) and returns a new access token. */
-export const refresh = async (cookieToken, res) => {
+/** Refresh — validates tenant membership + status, rotates refresh token, and returns a new access token. */
+export const refresh = async (cookieToken, res, { tenantSlug, host } = {}) => {
   if (!cookieToken) throw unauthorized('MISSING_TOKEN', 'Refresh token required');
 
   let payload;
@@ -127,30 +190,42 @@ export const refresh = async (cookieToken, res) => {
     throw unauthorized('INVALID_TOKEN', 'Invalid or expired refresh token');
   }
 
-  const stored = await prisma.refreshToken.findFirst({
-    where: { userId: payload.sub, tokenHash: hashToken(cookieToken), revokedAt: null, expiresAt: { gt: new Date() } },
+  return runWithoutTenantScope(async () => {
+    const requestedContext = await resolveRequestedTenant({ tenantSlug, host });
+    const stored = await prisma.refreshToken.findFirst({
+      where: { userId: payload.sub, tokenHash: hashToken(cookieToken), revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+    if (!stored) throw unauthorized('TOKEN_REUSE', 'Refresh token already used or revoked');
+
+    const user = await prisma.user.findUnique({ where: { id: payload.sub }, include: userInclude });
+    if (requestedContext.requested && requestedContext.tenant?.id !== user?.tenantId) throw unauthorized('TENANT_MISMATCH', 'Invalid salon session context.');
+    if (!payload.tenantId || user?.tenantId !== payload.tenantId) {
+      throw unauthorized('TENANT_MISMATCH', 'Session tenant mismatch');
+    }
+    if (tenantSlug && user?.tenant?.slug && user.tenant.slug !== String(tenantSlug).trim().toLowerCase()) {
+      throw forbidden('TENANT_MISMATCH', 'Refresh request does not match the active salon workspace.');
+    }
+
+    const blocked = sessionBlockReason(user);
+    if (blocked) throw unauthorized('SESSION_NOT_ALLOWED', blocked);
+
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.refreshToken.updateMany({ where: { id: stored.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      if (consumed.count !== 1) throw unauthorized('TOKEN_REUSE', 'Refresh token already used or revoked');
+      await issueRefreshToken(tx, user, res);
+    });
+
+    return { user, accessToken: signAccessToken(user) };
   });
-  if (!stored) throw unauthorized('TOKEN_REUSE', 'Refresh token already used or revoked');
-
-  const user = await prisma.user.findUnique({ where: { id: payload.sub }, include: userInclude });
-  const blocked = sessionBlockReason(user);
-  if (blocked) throw unauthorized('SESSION_NOT_ALLOWED', blocked);
-
-  await prisma.$transaction(async (tx) => {
-    await tx.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
-    await issueRefreshToken(tx, user.id, res);
-  });
-
-  return { user, accessToken: signAccessToken(user) };
 };
 
 /** Logout — revokes the refresh token from the cookie. */
 export const logout = async (cookieToken) => {
   if (!cookieToken) return;
-  await prisma.refreshToken.updateMany({
+  await runWithoutTenantScope(() => prisma.refreshToken.updateMany({
     where: { tokenHash: hashToken(cookieToken), revokedAt: null },
     data:  { revokedAt: new Date() },
-  });
+  }));
 };
 
 /** Current user (me). */
@@ -167,7 +242,9 @@ export const changePassword = async (userId, { oldPassword, newPassword }) => {
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: userId }, data: { passwordHash, plainPassword: null } });
     await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
-    await auditLog(tx, { userId, userName: user.name, action: 'PASSWORD_CHANGED', entity: 'User', entityId: userId });
+    await auditLog(tx, {
+      tenantId: user.tenantId, userId, userName: user.name, action: 'PASSWORD_CHANGED', entity: 'User', entityId: userId, branchId: user.branchId,
+    });
   });
 };
 
@@ -180,19 +257,27 @@ export const forgotPassword = async ({ identifier }) => ({
 
 /** Reset password using a valid reset token. */
 export const resetPassword = async ({ token, password }) => {
-  const record = await prisma.passwordResetToken.findFirst({
-    where:   { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: new Date() } },
-    include: { user: true },
-  });
-  if (!record) throw badRequest('INVALID_RESET_TOKEN', 'Reset token is invalid or has expired');
+  return runWithoutTenantScope(async () => {
+    const record = await prisma.passwordResetToken.findFirst({
+      where:   { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: new Date() } },
+      include: { user: true },
+    });
+    if (!record) throw badRequest('INVALID_RESET_TOKEN', 'Reset token is invalid or has expired');
 
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-  await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: record.userId }, data: { passwordHash, plainPassword: null } });
-    await tx.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
-    await tx.refreshToken.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: new Date() } });
-    await auditLog(tx, {
-      userId: record.userId, userName: record.user.name, action: 'PASSWORD_RESET', entity: 'User', entityId: record.userId,
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: record.userId }, data: { passwordHash, plainPassword: null } });
+      await tx.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+      await tx.refreshToken.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await auditLog(tx, {
+        tenantId: record.user.tenantId,
+        userId: record.userId,
+        userName: record.user.name,
+        action: 'PASSWORD_RESET',
+        entity: 'User',
+        entityId: record.userId,
+        branchId: record.user.branchId,
+      });
     });
   });
 };

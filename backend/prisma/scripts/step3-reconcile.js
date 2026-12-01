@@ -1,0 +1,11 @@
+import 'dotenv/config';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { verifyStep2Integrity } from './verify-tenant-step2.js';
+const target = new URL(process.env.DATABASE_URL);
+if (!['localhost','127.0.0.1'].includes(target.hostname) || target.pathname !== '/salon_saas_db') throw new Error('Expected local application database');
+const before = JSON.parse(readFileSync('../database_backups/step3-before.json', 'utf8'));
+const after = await verifyStep2Integrity();
+for (const key of ['financialTotals', 'tableTotals']) if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) throw new Error(key + ' changed');
+if (Object.keys(after.nullCounts).length || Object.keys(after.orphanTenantRefs).length || Object.values(after.crossTenantMismatches).some(Boolean)) throw new Error('Ownership discrepancy');
+writeFileSync('../database_backups/step3-after.json', JSON.stringify(after, null, 2));
+console.log('PASS: 54 table counts unchanged, 23 financial totals unchanged, zero missing/orphan tenant ownership. Application tenant count: ' + after.tenants.length);

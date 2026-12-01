@@ -5,7 +5,8 @@ import { nextSequence } from '../../lib/sequence.js';
 import prisma from '../../config/prisma.js';
 import { auditLog } from '../../lib/audit.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/AppError.js';
-import { assertBranchAccess, resolveReadBranch, resolveWriteBranch } from '../../lib/scope.js';
+import { assertBranchAccess, assertBranchInTenant, assertRecordScope, requireTenantId, resolveReadBranch, resolveWriteBranch } from '../../lib/scope.js';
+import { getCurrentTenantId } from '../../lib/tenantContext.js';
 import { dateOnly, getBusinessDate, ymd } from '../../lib/dates.js';
 import { toDec } from '../../lib/money.js';
 import { hashPassword } from '../auth/auth.service.js';
@@ -14,7 +15,7 @@ import { toStaffDTO } from './staff.mapper.js';
 
 const DEFAULT_PORTAL_PASSWORD = 'Staff@2026';
 const NO_DEDUCTION = { enabled: false, type: 'FIXED', amount: 0 };
-const include = { branch: { select: { name: true } }, user: { select: { id: true, email: true } } };
+const include = { branch: { select: { tenantId: true, name: true } }, user: { select: { id: true, email: true } } };
 
 // Fields whose change must be preserved in StaffCompensationHistory.
 const COMPENSATION_FIELDS = [
@@ -22,10 +23,9 @@ const COMPENSATION_FIELDS = [
   'lateInDeduction', 'earlyExitDeduction', 'payrollDivisor', 'combinationPolicy',
 ];
 
-const getOrThrow = async (tx, id) => {
+const getOrThrow = async (tx, id, tenantId) => {
   const staff = await tx.staff.findUnique({ where: { id }, include });
-  if (!staff) throw notFound('STAFF_NOT_FOUND', `Employee '${id}' not found.`);
-  return staff;
+  return assertRecordScope(staff, tenantId, 'staff');
 };
 
 /**
@@ -75,8 +75,10 @@ const assertEmailFreeForLogin = async (tx, identifier, exceptUserId) => {
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 export const listStaff = async (actor, { branchId, active, search } = {}) => {
+  const tenantId = requireTenantId(actor);
   const b = resolveReadBranch(actor, branchId);
   const where = {
+    tenantId,
     ...(b ? { branchId: b } : {}),
     ...(active ? { isActive: active === 'true' } : {}),
     ...(search ? {
@@ -93,16 +95,18 @@ export const listStaff = async (actor, { branchId, active, search } = {}) => {
 };
 
 export const getStaff = async (actor, id) => {
-  const staff = await prisma.staff.findUnique({ where: { id }, include });
+  const tenantId = requireTenantId(actor);
+  const staff = await prisma.staff.findFirst({ where: { id, tenantId }, include });
   if (!staff) return null;
   if (actor.role === 'STAFF' && actor.staffId !== id) throw forbidden('FORBIDDEN', 'Access Denied: You can only view your own profile.');
   assertBranchAccess(actor, staff.branchId, 'Access Denied: Cannot view employee from another branch.');
   return toStaffDTO(staff, { redactPay: actor.role === 'ACCOUNTANT' });
 };
 
-export const getBranchNumber = async (tx, branchId) => {
+export const getBranchNumber = async (tx, branchId, tenantId = getCurrentTenantId()) => {
   if (!branchId) return 1;
   const branches = await tx.branch.findMany({
+    where: tenantId ? { tenantId } : undefined,
     orderBy: [{ createdAt: 'asc' }, { code: 'asc' }, { id: 'asc' }],
     select: { id: true, code: true },
   });
@@ -111,11 +115,12 @@ export const getBranchNumber = async (tx, branchId) => {
 };
 
 export const peekNextEmployeeCode = async (actor, branchId) => {
+  const tenantId = requireTenantId(actor);
   const targetBranch = resolveReadBranch(actor, branchId);
-  const branchNum = await getBranchNumber(prisma, targetBranch);
+  const branchNum = await getBranchNumber(prisma, targetBranch, tenantId);
   const prefix = `EMP${branchNum}`;
   const existingStaff = await prisma.staff.findMany({
-    where: { employeeCode: { startsWith: `${prefix}-`, mode: 'insensitive' } },
+    where: { tenantId, employeeCode: { startsWith: `${prefix}-`, mode: 'insensitive' } },
     select: { employeeCode: true },
   });
   let maxNum = 0;
@@ -130,30 +135,31 @@ export const peekNextEmployeeCode = async (actor, branchId) => {
   return `${prefix}-${String(maxNum + 1).padStart(4, '0')}`;
 };
 
-export const generateNextEmployeeCode = async (tx, branchId) => {
-  const branchNum = await getBranchNumber(tx, branchId);
-  return nextSequence(tx, branchId || '', `EMP${branchNum}`);
+export const generateNextEmployeeCode = async (tx, branchId, tenantId = getCurrentTenantId()) => {
+  const branchNum = await getBranchNumber(tx, branchId, tenantId);
+  return nextSequence(tx, branchId || '', `EMP${branchNum}`, tenantId);
 };
 
 // ── Commands ─────────────────────────────────────────────────────────────────
 
 export const createStaff = async (input, actor) => {
+  const tenantId = requireTenantId(actor);
   const branchId = resolveWriteBranch(actor, input.branchId, 'Access Denied: Cannot add staff to another branch.');
 
   return prisma.$transaction(async (tx) => {
-    const branch = await tx.branch.findUnique({ where: { id: branchId } });
-    if (!branch || !branch.isActive) throw badRequest('BRANCH_INACTIVE', 'Cannot add staff to an inactive or non-existent branch.');
+    const branch = await assertBranchInTenant(tx, branchId, tenantId);
+    if (!branch.isActive) throw badRequest('BRANCH_INACTIVE', 'Cannot add staff to an inactive or non-existent branch.');
 
     const isAutoPlaceholder = !input.employeeCode || /^EMP\d*-\d+$/i.test(input.employeeCode.trim());
     const employeeCode = isAutoPlaceholder
-      ? await generateNextEmployeeCode(tx, branchId)
+      ? await generateNextEmployeeCode(tx, branchId, tenantId)
       : input.employeeCode.trim().toUpperCase();
 
-    // Employee codes are unique across the whole company (biometric devices map by code).
-    const clash = await tx.staff.findFirst({ where: { employeeCode: { equals: employeeCode, mode: 'insensitive' } } });
+    // Employee codes are unique per salon tenant (biometric devices map by code).
+    const clash = await tx.staff.findFirst({ where: { tenantId, employeeCode: { equals: employeeCode, mode: 'insensitive' } } });
     if (clash) throw conflict('EMPLOYEE_CODE_TAKEN', `Employee code '${employeeCode}' is already assigned to another staff member.`);
 
-    const today = await getBusinessDate(tx);
+    const today = await getBusinessDate(tx, tenantId);
     const comp = normalizeCompensation({
       compensationType:   input.compensationType || 'MONTHLY_SALARY',
       baseSalary:         input.baseSalary ?? 0,
@@ -169,6 +175,7 @@ export const createStaff = async (input, actor) => {
     let staff = await tx.staff.create({
       data: {
         ...comp,
+        tenantId,
         employeeCode,
         branchId,
         name:                 input.name,
@@ -198,6 +205,7 @@ export const createStaff = async (input, actor) => {
       await assertEmailFreeForLogin(tx, identifier);
       user = await tx.user.create({
         data: {
+          tenantId,
           name: staff.name, email: identifier, role: 'STAFF', branchId, staffId: staff.id,
           title: staff.designation, phone: staff.phone,
           passwordHash: await hashPassword(input.portalPassword || DEFAULT_PORTAL_PASSWORD),
@@ -208,7 +216,7 @@ export const createStaff = async (input, actor) => {
     }
 
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: 'STAFF_CREATED', entity: 'Staff',
+      tenantId, userId: actor.id, userName: actor.name, action: 'STAFF_CREATED', entity: 'Staff',
       entityId: staff.id, branchId, after: { ...staff, branch: undefined, user: undefined },
     });
     return { staff: toStaffDTO(staff), user: user ? toUserDTO(user) : undefined };
@@ -216,8 +224,9 @@ export const createStaff = async (input, actor) => {
 };
 
 export const updateStaff = async (id, input, actor) => {
+  const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
-    const before = await getOrThrow(tx, id);
+    const before = await getOrThrow(tx, id, tenantId);
     assertBranchAccess(actor, before.branchId, 'Access Denied: Cannot edit employee from another branch.');
     if (input.branchId && input.branchId !== before.branchId) {
       throw badRequest('TRANSFER_NOT_SUPPORTED', 'Employee branch transfers require an explicit operational transfer workflow.');
@@ -288,7 +297,7 @@ export const updateStaff = async (id, input, actor) => {
     }
 
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: payChanged ? 'STAFF_COMPENSATION_UPDATED' : 'STAFF_UPDATED',
+      tenantId, userId: actor.id, userName: actor.name, action: payChanged ? 'STAFF_COMPENSATION_UPDATED' : 'STAFF_UPDATED',
       entity: 'Staff', entityId: id, branchId: staff.branchId,
       before: { ...before, branch: undefined, user: undefined }, after: { ...staff, branch: undefined, user: undefined },
     });
@@ -303,7 +312,8 @@ export const updateStaff = async (id, input, actor) => {
 };
 
 export const deactivateStaff = async (id, actor, exitDate) => {
-  const staff = await prisma.staff.findUnique({ where: { id } });
+  const tenantId = requireTenantId(actor);
+  const staff = await prisma.staff.findFirst({ where: { id, tenantId } });
   if (!staff) throw notFound('STAFF_NOT_FOUND', `Employee '${id}' not found.`);
   assertBranchAccess(actor, staff.branchId, 'Access Denied: Cannot deactivate employee from another branch.');
   if (exitDate && !/^\d{4}-\d{2}-\d{2}$/.test(exitDate)) throw badRequest('INVALID_EXIT_DATE', 'Exit date must be YYYY-MM-DD.');
@@ -319,7 +329,8 @@ export const setPortalAccess = async (staffId, { enable, identifier, password },
 };
 
 const configurePortalAccess = async (tx, staffId, { enable, identifier, password }, actor) => {
-    const staff = await tx.staff.findUnique({ where: { id: staffId }, include: { ...include, user: true } });
+    const tenantId = requireTenantId(actor);
+    const staff = await tx.staff.findFirst({ where: { id: staffId, tenantId }, include: { ...include, user: true } });
     if (!staff) throw notFound('STAFF_NOT_FOUND', `Staff record '${staffId}' not found.`);
     assertBranchAccess(actor, staff.branchId, 'Access Denied: Cannot configure portal access for an employee in another branch.');
 
@@ -333,7 +344,7 @@ const configurePortalAccess = async (tx, staffId, { enable, identifier, password
       }
     } else {
       if (!staff.isActive) throw badRequest('STAFF_INACTIVE', 'Cannot enable portal access for an inactive employee. Re-activate employment first.');
-      const branch = await tx.branch.findUnique({ where: { id: staff.branchId } });
+      const branch = await assertBranchInTenant(tx, staff.branchId, tenantId);
       if (!branch?.isActive) throw badRequest('BRANCH_INACTIVE', 'Cannot enable portal access for an employee in an inactive branch.');
 
       const loginId = (identifier || user?.email || staff.email)?.trim().toLowerCase();
@@ -352,6 +363,7 @@ const configurePortalAccess = async (tx, staffId, { enable, identifier, password
       } else {
         user = await tx.user.create({
           data: {
+            tenantId,
             name: staff.name, email: loginId, role: 'STAFF', branchId: staff.branchId, staffId: staff.id,
             title: staff.designation, phone: staff.phone,
             passwordHash: await hashPassword(password || DEFAULT_PORTAL_PASSWORD),
@@ -363,11 +375,11 @@ const configurePortalAccess = async (tx, staffId, { enable, identifier, password
     }
 
     await auditLog(tx, {
-      userId: actor.id, userName: actor.name, action: enable ? 'STAFF_PORTAL_ENABLED' : 'STAFF_PORTAL_DISABLED',
+      tenantId, userId: actor.id, userName: actor.name, action: enable ? 'STAFF_PORTAL_ENABLED' : 'STAFF_PORTAL_DISABLED',
       entity: 'Staff', entityId: staffId, branchId: staff.branchId,
     });
 
-    const fresh = await tx.staff.findUnique({ where: { id: staffId }, include });
+    const fresh = await tx.staff.findFirst({ where: { id: staffId, tenantId }, include });
     return { staff: toStaffDTO(fresh), user: user ? toUserDTO(user) : undefined };
 };
 

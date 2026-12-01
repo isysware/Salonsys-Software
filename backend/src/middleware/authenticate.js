@@ -7,7 +7,8 @@ import { env }     from '../config/env.js';
 import prisma      from '../config/prisma.js';
 import { AppError } from '../lib/AppError.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { sessionBlockReason } from '../modules/auth/auth.service.js';
+import { runWithTenantContext, runWithoutTenantScope } from '../lib/tenantContext.js';
+import { sessionBlockReason, resolveRequestedTenant } from '../modules/auth/auth.service.js';
 
 export const authenticate = asyncHandler(async (req, _res, next) => {
   const header = req.headers.authorization;
@@ -23,21 +24,70 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     throw new AppError(401, 'INVALID_TOKEN', msg);
   }
 
-  const user = await prisma.user.findUnique({
-    where:   { id: payload.sub },
-    include: { branch: { select: { name: true, isActive: true } }, staff: { select: { name: true, isActive: true, hasPortalAccess: true, branchId: true } } },
-  });
+  if (!payload?.sub || !payload?.tenantId) {
+    throw new AppError(401, 'INVALID_TOKEN', 'Authentication token is missing tenant context.');
+  }
+
+  const user = await runWithoutTenantScope(() =>
+    prisma.user.findUnique({
+      where: { id: payload.sub },
+      include: {
+        tenant: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            status: true,
+            isActive: true,
+            entitlement: { select: { subscriptionStatus: true } },
+          },
+        },
+        branch: { select: { tenantId: true, name: true, isActive: true } },
+        staff:  { select: { tenantId: true, name: true, isActive: true, hasPortalAccess: true, branchId: true } },
+      },
+    })
+  );
+
+  if (!user || user.tenantId !== payload.tenantId) {
+    throw new AppError(401, 'INVALID_TOKEN', 'Session tenant context is no longer valid.');
+  }
 
   const blocked = sessionBlockReason(user);
   if (blocked) throw new AppError(401, 'USER_INACTIVE', blocked);
+  const hostContext = await runWithoutTenantScope(() => resolveRequestedTenant({ host: req.headers.host }));
+  if (hostContext.requested && hostContext.tenant?.id !== user.tenantId) throw new AppError(403, 'TENANT_FORBIDDEN', 'Invalid salon session context.');
+
+  // Never trust a client-supplied tenantId or tenantSlug that conflicts with the authenticated tenant.
+  const suppliedTenantIds = [req.headers['x-tenant-id'], req.query?.tenantId, req.body?.tenantId].filter(Boolean);
+  if (suppliedTenantIds.some(id => String(id) !== user.tenantId)) {
+    throw new AppError(403, 'TENANT_FORBIDDEN', 'Cross-tenant access denied.');
+  }
+  const suppliedTenantSlug = req.headers['x-tenant-slug'] || req.query?.tenantSlug;
+  if (suppliedTenantSlug && user.tenant?.slug && String(suppliedTenantSlug).trim().toLowerCase() !== user.tenant.slug) {
+    throw new AppError(403, 'TENANT_FORBIDDEN', 'Requested salon workspace does not match authenticated session.');
+  }
 
   req.user = {
-    id:       user.id,
-    name:     user.name,
-    email:    user.email,
-    role:     user.role,
-    branchId: user.branchId,
-    staffId:  user.staffId,
+    id:         user.id,
+    tenantId:   user.tenantId,
+    tenantSlug: user.tenant?.slug,
+    tenantName: user.tenant?.name,
+    name:       user.name,
+    email:      user.email,
+    role:       user.role,
+    branchId:   user.branchId,
+    staffId:    user.staffId,
   };
-  next();
+  req.tenantId = user.tenantId;
+
+  return runWithTenantContext(
+    {
+      tenantId:   user.tenantId,
+      tenantSlug: user.tenant?.slug,
+      userId:     user.id,
+      role:       user.role,
+      branchId:   user.branchId,
+    },
+    () => next()
+  );
 });

@@ -2,6 +2,7 @@
 // All date/time helpers locked to Asia/Karachi timezone.
 
 import prisma from '../config/prisma.js';
+import { getCurrentTenantId } from './tenantContext.js';
 
 const TZ = 'Asia/Karachi';
 
@@ -68,19 +69,24 @@ export const isYmd = (s) => {
 
 export const BUSINESS_DATE_KEY = 'businessDate';
 
-export const getBusinessDate = async (tx = prisma) => {
+export const getBusinessDate = async (_tx = prisma) => {
   // Always returns real live Karachi date
   return toDateString();
 };
 
-export const setBusinessDate = async (dateStr, tx = prisma) => {
-  // Date overrides are disabled; ensure any legacy setting is cleaned up
-  await clearBusinessDate(tx);
+export const setBusinessDate = async (dateStr, tx = prisma, tenantId = getCurrentTenantId()) => {
+  // Date overrides are disabled; ensure any legacy setting for this tenant is cleaned up
+  await clearBusinessDate(tx, tenantId);
 };
 
-export const clearBusinessDate = async (tx = prisma) => {
+export const clearBusinessDate = async (tx = prisma, tenantId = getCurrentTenantId()) => {
   try {
-    await tx.systemSetting.deleteMany({ where: { key: { in: [BUSINESS_DATE_KEY, 'BUSINESS_DATE'] } } });
+    await tx.systemSetting.deleteMany({
+      where: {
+        ...(tenantId ? { tenantId } : {}),
+        key: { in: [BUSINESS_DATE_KEY, 'BUSINESS_DATE'] },
+      },
+    });
   } catch (_) {
     // ignore
   }

@@ -1,3 +1,5 @@
+import { requireTenantId } from '../../lib/scope.js';
+import { tenantCacheRevision } from '../../lib/tenantCache.js';
 // src/modules/dashboard/dashboard.service.js
 // Role dashboards. Every figure is derived from posted records for the business date:
 // sales by invoice date (less dated refunds), collections by payment date, custody and
@@ -30,6 +32,7 @@ const DASHBOARD_CACHE = new Map();
 const CACHE_TTL_MS = 10000; // 10-second fast cache
 
 const getCached = (key) => {
+  key = `${requireTenantId()}:${tenantCacheRevision(requireTenantId())}:${key}`;
   const item = DASHBOARD_CACHE.get(key);
   if (!item) return null;
   if (Date.now() - item.timestamp > CACHE_TTL_MS) {
@@ -40,6 +43,7 @@ const getCached = (key) => {
 };
 
 const setCached = (key, data) => {
+  key = `${requireTenantId()}:${tenantCacheRevision(requireTenantId())}:${key}`;
   if (DASHBOARD_CACHE.size > 200) DASHBOARD_CACHE.clear();
   DASHBOARD_CACHE.set(key, { data, timestamp: Date.now() });
 };

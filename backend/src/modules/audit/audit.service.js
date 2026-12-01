@@ -1,15 +1,16 @@
 // src/modules/audit/audit.service.js
 import prisma from '../../config/prisma.js';
 import { redactSecrets } from '../../lib/redactSecrets.js';
-import { resolveReadBranch, assertBranchAccess } from '../../lib/scope.js';
+import { resolveReadBranch, assertBranchAccess, requireTenantId, assertRecordScope } from '../../lib/scope.js';
 import { dateOnly } from '../../lib/dates.js';
 
 export const listAuditEvents = async (actor, query) => {
+  const tenantId = requireTenantId(actor);
   const branchId = resolveReadBranch(actor, query.branchId);
   const fromDate = query.from || query.startDate;
   const toDate = query.to || query.endDate;
 
-  const where = {};
+  const where = { tenantId };
   if (branchId) {
     where.branchId = branchId;
   }
@@ -55,7 +56,7 @@ export const listAuditEvents = async (actor, query) => {
       skip,
       take: limit,
     }),
-    prisma.branch.findMany({ select: { id: true, name: true, code: true } }),
+    prisma.branch.findMany({ where: { tenantId }, select: { id: true, name: true, code: true } }),
   ]);
 
   const branchMap = new Map(branches.map((b) => [b.id, b]));
@@ -88,8 +89,10 @@ export const listAuditEvents = async (actor, query) => {
 };
 
 export const getAuditEvent = async (actor, id) => {
+  const tenantId = requireTenantId(actor);
   const event = await prisma.auditEvent.findUnique({ where: { id } });
-  if (!event) return null;
+  if (!event || (event.tenantId && event.tenantId !== tenantId)) return null;
+  assertRecordScope(event, tenantId, 'audit event');
   if (event.branchId) {
     assertBranchAccess(actor, event.branchId);
   }
