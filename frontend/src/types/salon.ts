@@ -326,7 +326,7 @@ export interface SupplierLedgerEntry {
   time: string;
   entryType: SupplierLedgerEntryType;
   type?: string; // alias for entryType
-  referenceType: 'PURCHASE' | 'PAYMENT' | 'RETURN' | 'ADJUSTMENT' | 'OPENING';
+  referenceType: 'PURCHASE' | 'PAYMENT' | 'RETURN' | 'REFUND' | 'ADJUSTMENT' | 'OPENING';
   referenceId: string;
   referenceNumber: string;
   reference?: string; // alias for referenceNumber
@@ -732,6 +732,7 @@ export interface AppointmentItem {
   name: string;
   durationMinutes: number;
   unitPrice: number;
+  quantity?: number;
   staffId: string;
   staffName: string;
   startTime?: string;
@@ -741,6 +742,7 @@ export interface AppointmentItem {
     staffId: string;
     staffName: string;
     staffCommissionRate?: number;
+    allocatedAmount?: number;
   }>;
 }
 
@@ -2376,6 +2378,7 @@ export interface IncomeExpenseReportRow {
   income: number;
   recognizedIncome?: number;
   serviceAmount?: number;
+  serviceCollection?: number;
   tax?: number;
   collectedTax?: number;
   totalBill?: number;

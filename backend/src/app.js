@@ -17,17 +17,14 @@ const app = express();
 // ── Security ──────────────────────────────────────────────────────────────────
 app.use(helmet());
 
-const configuredOrigins = (env.corsOrigin || 'http://localhost:3000')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+const configuredOrigins = env.corsOrigins;
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (isAllowedOrigin(origin, configuredOrigins, env.nodeEnv === 'development')) {
+    if (isAllowedOrigin(origin, configuredOrigins, env.isDev)) {
       return callback(null, true);
     }
-    return callback(new Error(`CORS blocked for origin: ${origin}`));
+    return callback(null, false);
   },
   credentials: true, // Required for the httpOnly refresh cookie
   methods:     ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

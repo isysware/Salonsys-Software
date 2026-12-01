@@ -1,36 +1,102 @@
 // src/config/env.js
-// Centralised environment variable access — fail fast if critical vars are missing.
+// Centralised environment variable access — fails fast in production on missing or weak secrets.
 
 import 'dotenv/config';
+import { parseCorsOrigins } from './cors.js';
 
-const required = (key) => {
-  const val = process.env[key];
-  if (!val) {
-    if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
-      console.warn(`[WARN] Missing environment variable: ${key}. Configure this in your Vercel Project Settings.`);
-      return '';
-    }
-    throw new Error(`Missing required env var: ${key}`);
+const DEV_DEFAULT_ACCESS_SECRET = 'salonos_access_default_secret_2026';
+const DEV_DEFAULT_REFRESH_SECRET = 'salonos_refresh_default_secret_2026';
+const MIN_PRODUCTION_SECRET_LENGTH = 32;
+
+const DISALLOWED_PRODUCTION_SECRETS = new Set([
+  DEV_DEFAULT_ACCESS_SECRET,
+  DEV_DEFAULT_REFRESH_SECRET,
+  'your-super-secret-jwt-access-key',
+  'your-super-secret-jwt-refresh-key',
+  'replace-with-distinct-random-32plus-char-access-secret',
+  'replace-with-distinct-random-32plus-char-refresh-secret',
+  'changeme',
+  'secret',
+  'password',
+  'jwt_secret',
+]);
+
+const validateSecret = (key, value, isProd, devFallback) => {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+
+  if (!isProd) {
+    return trimmed || devFallback;
   }
-  return val;
+
+  if (!trimmed) {
+    throw new Error(`[Security Config Error] Missing required production environment variable: ${key}`);
+  }
+  if (trimmed.length < MIN_PRODUCTION_SECRET_LENGTH) {
+    throw new Error(
+      `[Security Config Error] ${key} must be at least ${MIN_PRODUCTION_SECRET_LENGTH} characters long in production.`
+    );
+  }
+  if (DISALLOWED_PRODUCTION_SECRETS.has(trimmed.toLowerCase()) || DISALLOWED_PRODUCTION_SECRETS.has(trimmed)) {
+    throw new Error(`[Security Config Error] ${key} cannot use a default or placeholder value in production.`);
+  }
+  return trimmed;
+};
+
+/**
+ * Builds and validates environment configuration from a raw env map.
+ * Exported as a pure function for deterministic configuration verification.
+ */
+export const buildEnvConfig = (raw = process.env) => {
+  const nodeEnv = raw.NODE_ENV || 'development';
+  const isProd = nodeEnv === 'production' || Boolean(raw.VERCEL);
+  const isDev = !isProd;
+
+  const databaseUrl = raw.DATABASE_URL ? String(raw.DATABASE_URL).trim() : '';
+  if (!databaseUrl) {
+    throw new Error('[Config Error] Missing required environment variable: DATABASE_URL');
+  }
+
+  const jwtAccessSecret = validateSecret(
+    'JWT_ACCESS_SECRET',
+    raw.JWT_ACCESS_SECRET,
+    isProd,
+    DEV_DEFAULT_ACCESS_SECRET
+  );
+  const jwtRefreshSecret = validateSecret(
+    'JWT_REFRESH_SECRET',
+    raw.JWT_REFRESH_SECRET,
+    isProd,
+    DEV_DEFAULT_REFRESH_SECRET
+  );
+
+  if (isProd && jwtAccessSecret === jwtRefreshSecret) {
+    throw new Error('[Security Config Error] JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in production.');
+  }
+
+  const rawCorsOrigin = raw.CORS_ORIGIN ?? (isProd ? '' : 'http://localhost:3000,http://localhost:3002');
+  const corsOrigins = parseCorsOrigins(rawCorsOrigin, { isProduction: isProd });
+
+  return {
+    port:              parseInt(raw.PORT || '5000', 10),
+    nodeEnv,
+    isProd,
+    isDev,
+
+    databaseUrl,
+
+    jwtAccessSecret,
+    jwtRefreshSecret,
+    jwtAccessExpires:  raw.JWT_ACCESS_EXPIRES  || '7d',
+    jwtRefreshExpires: raw.JWT_REFRESH_EXPIRES || '30d',
+
+    corsOrigin:        corsOrigins.join(','),
+    corsOrigins,
+    tz:                raw.TZ || 'Asia/Karachi',
+  };
 };
 
 if (!process.env.DIRECT_URL && process.env.DATABASE_URL) {
   process.env.DIRECT_URL = process.env.DATABASE_URL;
 }
 
-export const env = {
-  port:              parseInt(process.env.PORT || '5000', 10),
-  nodeEnv:           process.env.NODE_ENV || 'development',
-  isDev:             process.env.NODE_ENV !== 'production',
-
-  databaseUrl:       required('DATABASE_URL'),
-
-  jwtAccessSecret:   process.env.JWT_ACCESS_SECRET || 'salonos_access_default_secret_2026',
-  jwtRefreshSecret:  process.env.JWT_REFRESH_SECRET || 'salonos_refresh_default_secret_2026',
-  jwtAccessExpires:  process.env.JWT_ACCESS_EXPIRES  || '7d',
-  jwtRefreshExpires: process.env.JWT_REFRESH_EXPIRES || '30d',
-
-  corsOrigin:        process.env.CORS_ORIGIN || 'http://localhost:3000',
-  tz:                process.env.TZ           || 'Asia/Karachi',
-};
+export const env = buildEnvConfig(process.env);

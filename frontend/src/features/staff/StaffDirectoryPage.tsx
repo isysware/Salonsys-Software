@@ -1443,7 +1443,7 @@ export const StaffDirectoryPage: React.FC = () => {
                             <label className="block text-xs font-medium text-slate-700 mb-1">Cut Calculation Type *</label>
                             <Select
                               value={formData.lateInType}
-                              onValueChange={(val) => setFormData({ ...formData, lateInType: val })}
+                              onValueChange={(val) => setFormData({ ...formData, lateInType: val as DeductionType })}
                             >
                               <SelectTrigger className="h-9 text-xs">
                                 <SelectValue placeholder="Select type" />
@@ -1493,7 +1493,7 @@ export const StaffDirectoryPage: React.FC = () => {
                             <label className="block text-xs font-medium text-slate-700 mb-1">Cut Calculation Type *</label>
                             <Select
                               value={formData.earlyExitType}
-                              onValueChange={(val) => setFormData({ ...formData, earlyExitType: val })}
+                              onValueChange={(val) => setFormData({ ...formData, earlyExitType: val as DeductionType })}
                             >
                               <SelectTrigger className="h-9 text-xs">
                                 <SelectValue placeholder="Select type" />
@@ -1525,7 +1525,7 @@ export const StaffDirectoryPage: React.FC = () => {
                         <label className="block text-xs font-medium text-slate-700 mb-1">Same-Day Multiple Occurrence Policy</label>
                         <Select
                           value={formData.combinationPolicy}
-                          onValueChange={(val) => setFormData({ ...formData, combinationPolicy: val })}
+                          onValueChange={(val) => setFormData({ ...formData, combinationPolicy: val as PenaltyCombinationPolicy })}
                         >
                           <SelectTrigger className="h-9 text-xs">
                             <SelectValue placeholder="Select Policy" />

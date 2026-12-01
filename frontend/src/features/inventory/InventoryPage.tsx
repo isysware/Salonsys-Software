@@ -168,7 +168,7 @@ export const InventoryPage: React.FC = () => {
         salonService.getInventoryBatches(bId, undefined, user),
         salonService.getPaymentAccounts(bId),
         salonService.getCashDrawers(bId),
-        salonService.getStaffMembers(bId || 'ALL').catch(() => []),
+        salonService.getStaffMembers(user, bId || 'ALL').catch(() => []),
       ]);
 
       setInventoryItems(items);

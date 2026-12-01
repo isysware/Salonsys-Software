@@ -762,6 +762,7 @@ export interface SalonServiceContract {
       reference?: string;
       notes?: string;
       returnId?: string;
+      idempotencyKey?: string;
     },
     actor?: User
   ): Promise<any>;

@@ -57,7 +57,7 @@ export const ClientPickerModal: React.FC<ClientPickerModalProps> = ({
     const fetchClients = async () => {
       setLoading(true);
       try {
-        const results = await salonService.searchClients(branchId, searchQuery, user);
+        const results = await salonService.searchClients(branchId, searchQuery, user ?? undefined);
         if (!isCancelled) {
           setClients(results || []);
         }
