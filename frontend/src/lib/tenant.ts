@@ -129,6 +129,9 @@ export function isTenantFeatureEnabled(
   featureKey: string
 ): boolean {
   if (!entitlement || !entitlement.enabledFeatures) return true;
+  if (Array.isArray(entitlement.enabledFeatures)) {
+    return entitlement.enabledFeatures.includes(featureKey);
+  }
   if (Object.prototype.hasOwnProperty.call(entitlement.enabledFeatures, featureKey)) {
     return entitlement.enabledFeatures[featureKey] !== false;
   }

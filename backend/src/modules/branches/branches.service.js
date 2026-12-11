@@ -11,6 +11,7 @@ import { toDec } from '../../lib/money.js';
 import { hashPassword } from '../auth/auth.service.js';
 import { toBranchDTO } from './branches.mapper.js';
 import { assignAdminSchema } from './branches.schema.js';
+import { assertQuotaAvailable } from '../../lib/entitlement.js';
 
 export const toDTOs = async (branches, tx = prisma) => {
   if (!branches.length) return [];
@@ -113,6 +114,8 @@ export const getBranch = async (id, actor) => {
 export const createBranch = async (input, actor) => {
   const tenantId = requireTenantId(actor);
   return prisma.$transaction(async (tx) => {
+    const entitlement = await tx.tenantEntitlement.findUnique({ where: { tenantId } });
+    assertQuotaAvailable(await tx.branch.count({ where: { tenantId, isActive: true } }), entitlement?.maxBranches, 'BRANCH_QUOTA_EXCEEDED', 'Branch');
     const code = input.code && !/^(?:BR)-\d+$/i.test(input.code.trim())
       ? input.code.trim().toUpperCase()
       : await generateNextBranchCode(tx, tenantId);
@@ -144,7 +147,7 @@ export const createBranch = async (input, actor) => {
       entityId: branch.id, branchId: branch.id, after: branch,
     });
     return (await toDTOs([branch], tx))[0];
-  });
+  }, { isolationLevel: 'Serializable' });
 };
 
 export const updateBranch = async (id, input, actor) => {

@@ -5,6 +5,7 @@ import { canAccessRoute, getDefaultRouteForRole } from '../lib/permissions';
 import { detectUrlTenantManipulation, routeFeatureKey } from '../lib/tenant';
 import { NAVIGATION_GROUPS } from '../config/navigation';
 import { LoginPage } from '../features/auth/LoginPage';
+import { OwnerActivationPage } from '../features/auth/OwnerActivationPage';
 import { AppShell } from '../components/layout/AppShell';
 import { SuperAdminDashboard } from '../features/dashboard/SuperAdminDashboard';
 import { AdminDashboard } from '../features/dashboard/AdminDashboard';
@@ -81,6 +82,8 @@ export const AppRouter: React.FC = () => {
       </div>
     );
   }
+
+  if (pathname === '/auth/reset-password') return <OwnerActivationPage />;
 
   // Not authenticated -> show Login
   if (!user || !session) {

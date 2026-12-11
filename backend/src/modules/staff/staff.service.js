@@ -12,6 +12,7 @@ import { toDec } from '../../lib/money.js';
 import { hashPassword } from '../auth/auth.service.js';
 import { toUserDTO } from '../auth/auth.mapper.js';
 import { toStaffDTO } from './staff.mapper.js';
+import { assertQuotaAvailable } from '../../lib/entitlement.js';
 
 const DEFAULT_PORTAL_PASSWORD = 'Staff@2026';
 const NO_DEDUCTION = { enabled: false, type: 'FIXED', amount: 0 };
@@ -147,6 +148,8 @@ export const createStaff = async (input, actor) => {
   const branchId = resolveWriteBranch(actor, input.branchId, 'Access Denied: Cannot add staff to another branch.');
 
   return prisma.$transaction(async (tx) => {
+    const entitlement = await tx.tenantEntitlement.findUnique({ where: { tenantId } });
+    assertQuotaAvailable(await tx.staff.count({ where: { tenantId, isActive: true } }), entitlement?.maxStaff, 'STAFF_QUOTA_EXCEEDED', 'Staff');
     const branch = await assertBranchInTenant(tx, branchId, tenantId);
     if (!branch.isActive) throw badRequest('BRANCH_INACTIVE', 'Cannot add staff to an inactive or non-existent branch.');
 
@@ -220,7 +223,7 @@ export const createStaff = async (input, actor) => {
       entityId: staff.id, branchId, after: { ...staff, branch: undefined, user: undefined },
     });
     return { staff: toStaffDTO(staff), user: user ? toUserDTO(user) : undefined };
-  });
+  }, { isolationLevel: 'Serializable' });
 };
 
 export const updateStaff = async (id, input, actor) => {

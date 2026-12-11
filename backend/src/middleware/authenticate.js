@@ -9,6 +9,9 @@ import { AppError } from '../lib/AppError.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { runWithTenantContext, runWithoutTenantScope } from '../lib/tenantContext.js';
 import { sessionBlockReason, resolveRequestedTenant } from '../modules/auth/auth.service.js';
+import { assertFeatureEnabled, assertSubscriptionMutationAllowed } from '../lib/entitlement.js';
+
+const featureForPath = (path = '') => ({ bookings: 'bookings', appointments: 'appointments', devices: 'devices', inventory: 'inventory', payroll: 'payroll', attendance: 'attendance', commission: 'commission', tips: 'tips', expenses: 'expenses', services: 'services', packages: 'packages', clients: 'clients' })[path.split('/').find((part) => Object.prototype.hasOwnProperty.call({ bookings: 1, appointments: 1, devices: 1, inventory: 1, payroll: 1, attendance: 1, commission: 1, tips: 1, expenses: 1, services: 1, packages: 1, clients: 1 }, part))];
 
 export const authenticate = asyncHandler(async (req, _res, next) => {
   const header = req.headers.authorization;
@@ -39,7 +42,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
             slug: true,
             status: true,
             isActive: true,
-            entitlement: { select: { subscriptionStatus: true } },
+            entitlement: { select: { subscriptionStatus: true, enabledFeatures: true } },
           },
         },
         branch: { select: { tenantId: true, name: true, isActive: true } },
@@ -54,6 +57,8 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
 
   const blocked = sessionBlockReason(user);
   if (blocked) throw new AppError(401, 'USER_INACTIVE', blocked);
+  assertFeatureEnabled(user.tenant?.entitlement, featureForPath(`${req.baseUrl || ''}${req.path || ''}`));
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) assertSubscriptionMutationAllowed(user.tenant?.entitlement);
   const hostContext = await runWithoutTenantScope(() => resolveRequestedTenant({ host: req.headers.host }));
   if (hostContext.requested && hostContext.tenant?.id !== user.tenantId) throw new AppError(403, 'TENANT_FORBIDDEN', 'Invalid salon session context.');
 

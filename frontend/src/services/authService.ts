@@ -24,6 +24,7 @@ export interface AuthServiceContract {
   setActiveBranch(branchId: string | 'ALL'): Session | null;
   getSavedRememberMeIdentifier(): string | null;
   requestPasswordReset(identifier: string, portal: PortalType): Promise<PasswordResetResponse>;
+  resetPassword(token: string, password: string): Promise<void>;
   /** API adapter only: rebuilds the session on page load (refresh cookie). */
   restoreSession?(): Promise<Session | null>;
   onSessionChange?(listener: (session: Session | null) => void): () => void;

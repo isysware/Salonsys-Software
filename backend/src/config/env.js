@@ -92,6 +92,9 @@ export const buildEnvConfig = (raw = process.env) => {
     corsOrigin:        corsOrigins.join(','),
     corsOrigins,
     tz:                raw.TZ || 'Asia/Karachi',
+    integrationEnabled: raw.OPERATIONAL_INTEGRATION_ENABLED === 'true',
+    integrationToken: raw.OPERATIONAL_INTEGRATION_TOKEN ? String(raw.OPERATIONAL_INTEGRATION_TOKEN).trim() : '',
+    integrationContractVersion: raw.OPERATIONAL_INTEGRATION_CONTRACT_VERSION || '2026-12-11.v1',
   };
 };
 

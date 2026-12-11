@@ -471,6 +471,24 @@ model TenantEntitlement {
   @@map("TenantEntitlement")
 }
 
+// Durable receipt for authenticated SaaS integration events. This is not a
+// business ledger; it prevents duplicate provisioning and stale sync writes.
+model IntegrationEventReceipt {
+  id              String   @id @default(uuid())
+  eventId         String   @unique
+  idempotencyKey  String   @unique
+  aggregateId     String
+  eventType       String
+  contractVersion String
+  payloadHash     String
+  occurredAt      DateTime
+  responseJson    Json
+  createdAt       DateTime @default(now())
+
+  @@index([aggregateId, occurredAt])
+  @@map("IntegrationEventReceipt")
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // STEP 0 — Base/Shared Models
 // ═══════════════════════════════════════════════════════════════════
@@ -2654,3 +2672,4 @@ model BookingHistory {
 
   @@index([bookingId, createdAt])
 }
+

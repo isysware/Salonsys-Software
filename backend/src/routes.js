@@ -35,6 +35,7 @@ import {
   systemRoutes,
 } from './modules/settings/settings.routes.js';
 import deviceRoutes from './modules/devices/device.routes.js';
+import integrationRoutes from './modules/integration/integration.routes.js';
 
 const router = Router();
 
@@ -47,6 +48,8 @@ router.get('/health', async (_req, res) => {
     res.status(503).json({ error: { code: 'DB_UNAVAILABLE', message: 'Database connection failed' } });
   }
 });
+
+router.use('/integration', integrationRoutes);
 
 // ── Module routes (in build order — see PROJECT.md) ───────────────────────────
 router.use('/auth',               authRoutes);            // Step 1

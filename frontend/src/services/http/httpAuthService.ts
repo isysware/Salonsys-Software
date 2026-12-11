@@ -184,6 +184,10 @@ class HttpAuthService implements AuthServiceContract {
   async requestPasswordReset(identifier: string, portal: PortalType): Promise<PasswordResetResponse> {
     return api.post<PasswordResetResponse>('/auth/forgot-password', { identifier, portal });
   }
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    await api.post('/auth/reset-password', { token, password });
+  }
 }
 
 export const httpAuthService = new HttpAuthService();

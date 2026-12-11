@@ -336,6 +336,18 @@ export const forgotPassword = async ({ identifier }) => ({
   message: 'Email password recovery is not available. Please contact your salon administrator to reset your password.',
 });
 
+// Service-only owner handoff. Only the authenticated integration caller receives
+// the one-time token; only its hash is persisted and it is never audit-logged.
+export const createOwnerActivationToken = async ({ userId, tenantId }) => {
+  const user = await prisma.user.findFirst({ where: { id: userId, tenantId, role: 'ADMIN', isActive: true } });
+  if (!user) throw badRequest('OWNER_NOT_FOUND', 'Active salon owner was not found for this tenant.');
+  const token = crypto.randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await prisma.passwordResetToken.deleteMany({ where: { userId } });
+  await prisma.passwordResetToken.create({ data: { userId, tokenHash: hashToken(token), expiresAt } });
+  return { activationPath: `/auth/reset-password?token=${encodeURIComponent(token)}`, expiresAt: expiresAt.toISOString() };
+};
+
 /** Reset password using a valid reset token. */
 export const resetPassword = async ({ token, password }) => {
   return runWithoutTenantScope(async () => {

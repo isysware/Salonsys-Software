@@ -8,6 +8,7 @@ import { requireTenantId, assertBranchInTenant, assertRecordScope } from '../../
 import { badRequest, conflict, forbidden, notFound } from '../../lib/AppError.js';
 import { hashPassword } from '../auth/auth.service.js';
 import { toUserDTO } from '../auth/auth.mapper.js';
+import { assertQuotaAvailable } from '../../lib/entitlement.js';
 
 const DEFAULT_PASSWORD = 'Salon@2026';
 const include = { branch: { select: { tenantId: true, name: true } } };
@@ -64,6 +65,8 @@ export const createUser = async (params, actor) => {
   }
 
   return prisma.$transaction(async (tx) => {
+    const entitlement = await tx.tenantEntitlement.findUnique({ where: { tenantId } });
+    assertQuotaAvailable(await tx.user.count({ where: { tenantId, isActive: true } }), entitlement?.maxUsers, 'USER_QUOTA_EXCEEDED', 'User');
     if (input.branchId) {
       await assertBranchInTenant(tx, input.branchId, tenantId);
     }
@@ -138,7 +141,7 @@ export const createUser = async (params, actor) => {
       entityId: user.id, branchId: user.branchId, after: strip(user),
     });
     return toUserDTO(user, actor.role);
-  });
+  }, { isolationLevel: 'Serializable' });
 };
 
 export const updateUser = async (id, params, actor) => {
