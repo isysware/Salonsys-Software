@@ -11,7 +11,26 @@ import { runWithTenantContext, runWithoutTenantScope } from '../lib/tenantContex
 import { sessionBlockReason, resolveRequestedTenant } from '../modules/auth/auth.service.js';
 import { assertFeatureEnabled, assertSubscriptionMutationAllowed } from '../lib/entitlement.js';
 
-const featureForPath = (path = '') => ({ bookings: 'bookings', appointments: 'appointments', devices: 'devices', inventory: 'inventory', payroll: 'payroll', attendance: 'attendance', commission: 'commission', tips: 'tips', expenses: 'expenses', services: 'services', packages: 'packages', clients: 'clients' })[path.split('/').find((part) => Object.prototype.hasOwnProperty.call({ bookings: 1, appointments: 1, devices: 1, inventory: 1, payroll: 1, attendance: 1, commission: 1, tips: 1, expenses: 1, services: 1, packages: 1, clients: 1 }, part))];
+const featureForPath = (path = '') => {
+  const normalized = path.toLowerCase();
+  const rules = [
+    [/\/(pos|invoices?)(\/|$)/, 'pos'],
+    [/\/(services|services-packages|catalogue)(\/|$)/, 'services'],
+    [/\/packages(\/|$)/, 'packages'],
+    [/\/bookings(\/|$)/, 'bookings'],
+    [/\/(clients|crm)(\/|$)/, 'clients'],
+    [/\/(appointments|calendar)(\/|$)/, 'appointments'],
+    [/\/(cash-drawers?|cash-transfers?|account-statements|custody|settlements)(\/|$)/, 'cash'],
+    [/\/(expenses|expense-categories)(\/|$)/, 'expenses'],
+    [/\/(attendance|leaves|holidays|overtime)(\/|$)/, 'attendance'],
+    [/\/(payroll|commission)(\/|$)/, 'payroll'],
+    [/\/(tips)(\/|$)/, 'tips'],
+    [/\/(inventory|suppliers|purchases|supplier-returns|stock-movements|stock-settlements)(\/|$)/, 'inventory'],
+    [/\/(reports|dashboard)(\/|$)/, 'reports_basic'],
+    [/\/(devices|device-settings)(\/|$)/, 'biometrics'],
+  ];
+  return rules.find(([pattern]) => pattern.test(normalized))?.[1] || null;
+};
 
 export const authenticate = asyncHandler(async (req, _res, next) => {
   const header = req.headers.authorization;

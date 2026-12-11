@@ -140,7 +140,17 @@ export function isTenantFeatureEnabled(
 
 /** Maps a route pathname to an optional SalonSys entitlement feature key. */
 export function routeFeatureKey(pathname: string): string | null {
+  if (pathname === '/pos' || pathname.startsWith('/operations/pos') || pathname.startsWith('/operations/invoices')) return 'pos';
+  if (pathname.startsWith('/operations/services-packages')) return 'services';
+  if (pathname.startsWith('/operations/appointments')) return 'appointments';
+  if (pathname.startsWith('/operations/clients')) return 'clients';
   if (pathname.startsWith('/operations/bookings') || pathname === '/bookings') return 'bookings';
+  if (pathname.startsWith('/admin/branch-settings') || pathname.startsWith('/admin/payment-accounts')) return 'cash';
+  if (pathname.startsWith('/accounts/expenses')) return 'expenses';
+  if (pathname.startsWith('/operations/attendance') || pathname.startsWith('/operations/leaves') || pathname.startsWith('/operations/manual-overtime')) return 'attendance';
+  if (pathname.startsWith('/accounts/commission')) return 'commission';
+  if (pathname.startsWith('/accounts/tips')) return 'tips';
+  if (pathname.startsWith('/reports')) return 'reports_basic';
   if (pathname.startsWith('/admin/devices') || pathname === '/admin/device-settings') return 'devices';
   if (
     pathname.startsWith('/operations/inventory') ||
