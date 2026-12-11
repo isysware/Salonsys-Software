@@ -6,8 +6,8 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import prisma from '../../config/prisma.js';
 import { env } from '../../config/env.js';
-import { auditLog } from '../../lib/audit.js';
 import { runWithoutTenantScope } from '../../lib/tenantContext.js';
+import { auditLog } from '../../lib/audit.js';
 import { unauthorized, forbidden, badRequest } from '../../lib/AppError.js';
 
 const BCRYPT_ROUNDS = 12;
@@ -339,13 +339,20 @@ export const forgotPassword = async ({ identifier }) => ({
 // Service-only owner handoff. Only the authenticated integration caller receives
 // the one-time token; only its hash is persisted and it is never audit-logged.
 export const createOwnerActivationToken = async ({ userId, tenantId }) => {
-  const user = await prisma.user.findFirst({ where: { id: userId, tenantId, role: 'ADMIN', isActive: true } });
-  if (!user) throw badRequest('OWNER_NOT_FOUND', 'Active salon owner was not found for this tenant.');
-  const token = crypto.randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  await prisma.passwordResetToken.deleteMany({ where: { userId } });
-  await prisma.passwordResetToken.create({ data: { userId, tokenHash: hashToken(token), expiresAt } });
-  return { activationPath: `/auth/reset-password?token=${encodeURIComponent(token)}`, expiresAt: expiresAt.toISOString() };
+  // This is a verified service-to-service handoff, not a salon-user request.
+  // Resolve the tenant and owner explicitly, then perform the token mutation
+  // without requiring a pre-existing salon session context.
+  return runWithoutTenantScope(async () => {
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true, isActive: true } });
+    if (!tenant?.isActive) throw badRequest('TENANT_NOT_FOUND', 'Active salon tenant was not found.');
+    const user = await prisma.user.findFirst({ where: { id: userId, tenantId: tenant.id, role: 'ADMIN', isActive: true } });
+    if (!user) throw badRequest('OWNER_NOT_FOUND', 'Active salon owner was not found for this tenant.');
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+    await prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt } });
+    return { activationPath: `/auth/reset-password?token=${encodeURIComponent(token)}`, expiresAt: expiresAt.toISOString() };
+  });
 };
 
 /** Reset password using a valid reset token. */

@@ -27,6 +27,6 @@ router.post('/v1/owner-activation', async (req, res) => {
     if (!tenantId || !ownerUserId) return res.status(400).json({ accepted: false, error: 'tenantId and ownerUserId are required.' });
     const handoff = await createOwnerActivationToken({ tenantId, userId: ownerUserId });
     return res.status(200).json({ accepted: true, ...handoff });
-  } catch (error) { return res.status(error.statusCode || 500).json({ accepted: false, error: error.message || 'Owner activation failed.' }); }
+  } catch (error) { return res.status(error.status || error.statusCode || 500).json({ accepted: false, error: error.message || 'Owner activation failed.' }); }
 });
 export default router;
