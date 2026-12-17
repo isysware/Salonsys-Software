@@ -35,7 +35,7 @@ export interface TenantEntitlementSummary {
   maxBranches: number;
   maxUsers: number;
   maxStaff: number;
-  enabledFeatures: Record<string, boolean>;
+  enabledFeatures: Record<string, boolean> | string[];
   trialEndsAt?: string;
   subscriptionStartsAt?: string;
   subscriptionEndsAt?: string;

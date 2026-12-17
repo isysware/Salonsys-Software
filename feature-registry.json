@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "features": {
+    "pos": { "implemented": true, "paths": ["/pos", "/invoices"], "uiPaths": ["/operations/pos", "/operations/invoices"] },
+    "services": { "implemented": true, "paths": ["/services", "/service-categories"], "uiPaths": ["/operations/services-packages"] },
+    "packages": { "implemented": true, "paths": ["/packages"] },
+    "clients": { "implemented": true, "paths": ["/clients"], "uiPaths": ["/operations/clients"] },
+    "client_khata": { "implemented": false, "paths": [] },
+    "appointments": { "implemented": true, "paths": ["/appointments"], "uiPaths": ["/operations/appointments", "/reports/appointments"] },
+    "bookings": { "implemented": true, "paths": ["/bookings"], "uiPaths": ["/operations/bookings"] },
+    "cash": { "implemented": true, "paths": ["/cash-drawers", "/cash-transfers", "/account-statements", "/custody", "/settlements", "/payment-accounts", "/online-accounts", "/tax-rules"], "uiPaths": ["/admin/branch-settings", "/admin/payment-accounts"] },
+    "expenses": { "implemented": true, "paths": ["/expenses", "/expense-categories"], "uiPaths": ["/accounts/expenses"] },
+    "attendance": { "implemented": true, "paths": ["/attendance", "/leaves", "/holidays", "/overtime", "/attendance-policy"], "uiPaths": ["/operations/attendance", "/operations/leaves", "/operations/manual-overtime"] },
+    "payroll": { "implemented": true, "paths": ["/payroll", "/payroll-policy"], "uiPaths": ["/accounts/salary", "/accounts/payroll"] },
+    "commission": { "implemented": true, "paths": ["/commission"], "uiPaths": ["/accounts/commission"] },
+    "tips": { "implemented": true, "paths": ["/tips"], "uiPaths": ["/accounts/tips"] },
+    "reports_basic": { "implemented": true, "paths": ["/dashboard", "/reports/sales-invoices", "/reports/unpaid-invoices", "/reports/income-expense", "/reports/detailed-expenses", "/reports/tax", "/reports/debit-credit"] },
+    "reports_advanced": { "implemented": true, "paths": ["/reports/operating-profit", "/reports/payment-accounts", "/reports/inventory", "/reports/inventory-movement", "/reports/attendance", "/reports/staff-performance", "/reports/staff-salary", "/reports/staff-commission", "/reports/tips-statement", "/reports/detailed-income", "/reports/cogs", "/reports/cogs-report"] },
+    "inventory": { "implemented": true, "paths": ["/inventory", "/purchases", "/supplier-returns", "/stock-movements", "/stock-settlements"], "uiPaths": ["/operations/inventory", "/operations/stock-in", "/operations/purchases", "/operations/stock-adjustments"] },
+    "vendors": { "implemented": true, "paths": ["/suppliers"], "uiPaths": ["/operations/suppliers", "/operations/vendors", "/operations/supplier-ledger", "/operations/supplier-khata"] },
+    "loyalty": { "implemented": false, "paths": [] },
+    "biometrics": { "implemented": true, "paths": ["/devices"], "uiPaths": ["/admin/devices", "/admin/device-settings"] },
+    "branded_sms": { "implemented": false, "paths": [] }
+  },
+  "tenantExemptPaths": ["/branches", "/users", "/staff", "/settings", "/system", "/audit-events", "/ledger"]
+}

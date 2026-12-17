@@ -31,7 +31,7 @@ const toEntitlementDTO = (entitlement) => (
         maxBranches:          entitlement.maxBranches,
         maxUsers:             entitlement.maxUsers,
         maxStaff:             entitlement.maxStaff,
-        enabledFeatures:      entitlement.enabledFeatures && typeof entitlement.enabledFeatures === 'object' ? entitlement.enabledFeatures : {},
+        enabledFeatures:      entitlement.enabledFeatures && typeof entitlement.enabledFeatures === 'object' ? entitlement.enabledFeatures : null,
         trialEndsAt:          iso(entitlement.trialEndsAt),
         subscriptionStartsAt: iso(entitlement.subscriptionStartsAt),
         subscriptionEndsAt:   iso(entitlement.subscriptionEndsAt),

@@ -119,13 +119,17 @@ test('API client cache isolates entries across tenant tokens and clears on sessi
 });
 
 test('SalonSys entitlement & tenant status notices work safely', () => {
-  assert.equal(isTenantFeatureEnabled(undefined, 'bookings'), true);
+  assert.equal(isTenantFeatureEnabled(undefined, 'bookings'), false);
   assert.equal(isTenantFeatureEnabled({
     planCode: 'STARTER', subscriptionStatus: 'ACTIVE', maxBranches: 1, maxUsers: 5, maxStaff: 10,
     enabledFeatures: { bookings: false, inventory: true },
   }, 'bookings'), false);
   assert.equal(routeFeatureKey('/operations/bookings'), 'bookings');
   assert.equal(routeFeatureKey('/accounts/payroll'), 'payroll');
+  assert.equal(routeFeatureKey('/accounts/commission'), 'commission');
+  assert.equal(routeFeatureKey('/reports/operating-profit'), 'reports_advanced');
+  assert.equal(routeFeatureKey('/operations/suppliers'), 'vendors');
+  assert.equal(routeFeatureKey('/admin/devices'), 'biometrics');
 
   const suspended = getTenantStatusNotice({ name: 'Test Salon', status: 'SUSPENDED', isActive: false });
   assert.equal(suspended?.severity, 'error');

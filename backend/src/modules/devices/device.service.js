@@ -5,6 +5,7 @@ import net from 'node:net';
 import prisma from '../../config/prisma.js';
 import { auditLog } from '../../lib/audit.js';
 import { badRequest, notFound, forbidden } from '../../lib/AppError.js';
+import { assertQuotaAvailable } from '../../lib/entitlement.js';
 import { resolveReadBranch, resolveWriteBranch, assertBranchAccess } from '../../lib/scope.js';
 
 const ensureBranch = async (tx, branchId) => {
@@ -120,6 +121,10 @@ export const getDeviceById = async (id, actor) => {
 
 export const createDevice = async (input, actor) => {
   const branchId = resolveWriteBranch(actor, input.branchId, 'Access Denied: Cannot register device for another branch.');
+
+  const entitlement = await prisma.tenantEntitlement.findUnique({ where: { tenantId: actor.tenantId } });
+  const activeDevices = await prisma.device.count({ where: { isActive: true, branch: { tenantId: actor.tenantId } } });
+  assertQuotaAvailable(activeDevices, entitlement?.maxDevices, 'DEVICE_QUOTA_EXCEEDED', 'Device');
 
   return prisma.$transaction(async (tx) => {
     await ensureBranch(tx, branchId);

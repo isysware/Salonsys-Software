@@ -9,28 +9,8 @@ import { AppError } from '../lib/AppError.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { runWithTenantContext, runWithoutTenantScope } from '../lib/tenantContext.js';
 import { sessionBlockReason, resolveRequestedTenant } from '../modules/auth/auth.service.js';
-import { assertFeatureEnabled, assertSubscriptionMutationAllowed } from '../lib/entitlement.js';
-
-const featureForPath = (path = '') => {
-  const normalized = path.toLowerCase();
-  const rules = [
-    [/\/(pos|invoices?)(\/|$)/, 'pos'],
-    [/\/(services|services-packages|catalogue)(\/|$)/, 'services'],
-    [/\/packages(\/|$)/, 'packages'],
-    [/\/bookings(\/|$)/, 'bookings'],
-    [/\/(clients|crm)(\/|$)/, 'clients'],
-    [/\/(appointments|calendar)(\/|$)/, 'appointments'],
-    [/\/(cash-drawers?|cash-transfers?|account-statements|custody|settlements)(\/|$)/, 'cash'],
-    [/\/(expenses|expense-categories)(\/|$)/, 'expenses'],
-    [/\/(attendance|leaves|holidays|overtime)(\/|$)/, 'attendance'],
-    [/\/(payroll|commission)(\/|$)/, 'payroll'],
-    [/\/(tips)(\/|$)/, 'tips'],
-    [/\/(inventory|suppliers|purchases|supplier-returns|stock-movements|stock-settlements)(\/|$)/, 'inventory'],
-    [/\/(reports|dashboard)(\/|$)/, 'reports_basic'],
-    [/\/(devices|device-settings)(\/|$)/, 'biometrics'],
-  ];
-  return rules.find(([pattern]) => pattern.test(normalized))?.[1] || null;
-};
+import { assertFeatureEnabled, assertEntitlementPresent, assertSubscriptionMutationAllowed } from '../lib/entitlement.js';
+import { featureForPath } from '../lib/featureRegistry.js';
 
 export const authenticate = asyncHandler(async (req, _res, next) => {
   const header = req.headers.authorization;
@@ -76,7 +56,10 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
 
   const blocked = sessionBlockReason(user);
   if (blocked) throw new AppError(401, 'USER_INACTIVE', blocked);
-  assertFeatureEnabled(user.tenant?.entitlement, featureForPath(`${req.baseUrl || ''}${req.path || ''}`));
+  assertEntitlementPresent(user.tenant?.entitlement);
+  const mapping = featureForPath(`${req.baseUrl || ''}${req.path || ''}`);
+  if (mapping.unknown) throw new AppError(403, 'FEATURE_MAPPING_MISSING', 'This operational route is not mapped to an active plan feature.');
+  if (!mapping.exempt) assertFeatureEnabled(user.tenant?.entitlement, mapping.key);
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) assertSubscriptionMutationAllowed(user.tenant?.entitlement);
   const hostContext = await runWithoutTenantScope(() => resolveRequestedTenant({ host: req.headers.host }));
   if (hostContext.requested && hostContext.tenant?.id !== user.tenantId) throw new AppError(403, 'TENANT_FORBIDDEN', 'Invalid salon session context.');

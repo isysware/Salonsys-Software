@@ -4,6 +4,7 @@ import {
   TenantSummary,
   User,
 } from '@/types/auth';
+import featureRegistry from '../../../feature-registry.json';
 
 const LEGACY_SHARED_LOCAL_KEYS = [
   'salonos_cleared_notifications',
@@ -123,46 +124,37 @@ export function clearSessionScopedBrowserState(): void {
   }
 }
 
-/** Future SalonSys readiness: checks whether a synced feature flag is enabled (defaults to true). */
+const FEATURE_KEYS = new Set(Object.keys(featureRegistry.features));
+const IMPLEMENTED_FEATURE_KEYS = new Set(
+  Object.entries(featureRegistry.features)
+    .filter(([, value]) => value.implemented)
+    .map(([key]) => key)
+);
+
+const pathMatches = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+/** Checks a synced feature flag using the same deny-by-default contract as Operational backend. */
 export function isTenantFeatureEnabled(
   entitlement: TenantEntitlementSummary | null | undefined,
   featureKey: string
 ): boolean {
-  if (!entitlement || !entitlement.enabledFeatures) return true;
+  if (!entitlement || !entitlement.enabledFeatures || !FEATURE_KEYS.has(featureKey) || !IMPLEMENTED_FEATURE_KEYS.has(featureKey)) return false;
   if (Array.isArray(entitlement.enabledFeatures)) {
     return entitlement.enabledFeatures.includes(featureKey);
   }
   if (Object.prototype.hasOwnProperty.call(entitlement.enabledFeatures, featureKey)) {
     return entitlement.enabledFeatures[featureKey] !== false;
   }
-  return true;
+  return false;
 }
 
-/** Maps a route pathname to an optional SalonSys entitlement feature key. */
+/** Maps a route pathname to the canonical feature registry key. */
 export function routeFeatureKey(pathname: string): string | null {
-  if (pathname === '/pos' || pathname.startsWith('/operations/pos') || pathname.startsWith('/operations/invoices')) return 'pos';
-  if (pathname.startsWith('/operations/services-packages')) return 'services';
-  if (pathname.startsWith('/operations/appointments')) return 'appointments';
-  if (pathname.startsWith('/operations/clients')) return 'clients';
-  if (pathname.startsWith('/operations/bookings') || pathname === '/bookings') return 'bookings';
-  if (pathname.startsWith('/admin/branch-settings') || pathname.startsWith('/admin/payment-accounts')) return 'cash';
-  if (pathname.startsWith('/accounts/expenses')) return 'expenses';
-  if (pathname.startsWith('/operations/attendance') || pathname.startsWith('/operations/leaves') || pathname.startsWith('/operations/manual-overtime')) return 'attendance';
-  if (pathname.startsWith('/accounts/commission')) return 'commission';
-  if (pathname.startsWith('/accounts/tips')) return 'tips';
-  if (pathname.startsWith('/reports')) return 'reports_basic';
-  if (pathname.startsWith('/admin/devices') || pathname === '/admin/device-settings') return 'devices';
-  if (
-    pathname.startsWith('/operations/inventory') ||
-    pathname === '/inventory' ||
-    pathname.startsWith('/operations/stock-') ||
-    pathname.startsWith('/operations/purchases') ||
-    pathname.startsWith('/operations/suppliers') ||
-    pathname.startsWith('/operations/vendors')
-  ) {
-    return 'inventory';
+  const normalized = pathname.toLowerCase();
+  for (const [key, value] of Object.entries(featureRegistry.features)) {
+    const uiPaths = 'uiPaths' in value ? value.uiPaths : [];
+    if ([...value.paths, ...uiPaths].some((prefix) => pathMatches(normalized, prefix))) return key;
   }
-  if (pathname.startsWith('/accounts/salary') || pathname === '/accounts/payroll') return 'payroll';
   return null;
 }
 
