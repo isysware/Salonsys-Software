@@ -130,6 +130,14 @@ test('SalonSys entitlement & tenant status notices work safely', () => {
   assert.equal(routeFeatureKey('/reports/operating-profit'), 'reports_advanced');
   assert.equal(routeFeatureKey('/operations/suppliers'), 'vendors');
   assert.equal(routeFeatureKey('/admin/devices'), 'biometrics');
+  assert.equal(routeFeatureKey('/reports/appointments'), 'appointments');
+  assert.equal(routeFeatureKey('/reports/inventory'), 'inventory');
+  for (const invalid of [null, undefined, 'true', 1]) {
+    assert.equal(isTenantFeatureEnabled({
+      planCode: 'CUSTOM', subscriptionStatus: 'ACTIVE', maxBranches: 1, maxUsers: 1, maxStaff: 1,
+      enabledFeatures: { inventory: invalid } as any,
+    }, 'inventory'), false);
+  }
 
   const suspended = getTenantStatusNotice({ name: 'Test Salon', status: 'SUSPENDED', isActive: false });
   assert.equal(suspended?.severity, 'error');

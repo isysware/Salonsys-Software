@@ -57,8 +57,9 @@ const applyLifecycle = async (tx, envelope) => {
   const p = envelope.payload;
   const tenant = await tx.tenant.findUnique({ where: { platformTenantId: p.platformTenantId || envelope.aggregateId } });
   if (!tenant) { const error = new Error('Tenant mapping not found'); error.statusCode = 404; throw error; }
-  const rawStatus = p.subscriptionStatus || p.status || 'ACTIVE'; const status = rawStatus === 'PENDING' ? 'TRIALING' : rawStatus;
   const ent = await tx.tenantEntitlement.findUnique({ where: { tenantId: tenant.id } });
+  const rawStatus = p.subscriptionStatus || p.effectiveSubscriptionStatus || p.status || ent?.subscriptionStatus;
+  const status = rawStatus === 'PENDING' ? 'TRIALING' : rawStatus === 'GRACE' ? 'GRACE_PERIOD' : rawStatus;
   const updated = await tx.tenantEntitlement.update({ where: { tenantId: tenant.id }, data: { subscriptionStatus: status, ...(p.planCode ? { planCode: p.planCode } : {}), ...(p.allowedModules ? { enabledFeatures: p.allowedModules } : {}), ...(p.quotas?.maxBranches ? { maxBranches: p.quotas.maxBranches } : {}), ...(p.quotas?.maxUsers ? { maxUsers: p.quotas.maxUsers } : {}), ...(p.quotas?.maxStaff ? { maxStaff: p.quotas.maxStaff } : {}), syncVersion: { increment: 1 }, lastSyncedAt: new Date() } });
   await tx.tenant.update({ where: { id: tenant.id }, data: { status: subscriptionToTenant(status), isActive: !['SUSPENDED', 'EXPIRED', 'CANCELLED'].includes(status), suspendedAt: ['SUSPENDED', 'EXPIRED'].includes(status) ? new Date() : null } });
   return { accepted: true, externalTenantId: tenant.id, syncVersion: Math.max(updated.syncVersion, ent?.syncVersion || 0) };
@@ -68,10 +69,10 @@ export async function receiveIntegrationEvent(envelope) {
   validateEnvelope(envelope);
   const occurredAt = new Date(envelope.occurredAt);
   if (Number.isNaN(occurredAt.valueOf())) { const error = new Error('Invalid occurredAt'); error.statusCode = 400; throw error; }
-  const prior = await prisma.integrationEventReceipt.findFirst({ where: { aggregateId: envelope.aggregateId }, orderBy: { occurredAt: 'desc' } });
-  if (prior && occurredAt < prior.occurredAt) { const error = new Error('Stale integration event'); error.statusCode = 409; throw error; }
   const existing = await prisma.integrationEventReceipt.findUnique({ where: { eventId: envelope.eventId } });
   if (existing) return existing.responseJson;
+  const prior = await prisma.integrationEventReceipt.findFirst({ where: { aggregateId: envelope.aggregateId }, orderBy: { occurredAt: 'desc' } });
+  if (prior && occurredAt < prior.occurredAt) { const error = new Error('Stale integration event'); error.statusCode = 409; throw error; }
   const result = await prisma.$transaction(async (tx) => {
     const response = envelope.eventType === 'tenant.provisioned' ? await applyProvisioning(tx, envelope) : await applyLifecycle(tx, envelope);
     await tx.integrationEventReceipt.create({ data: { eventId: envelope.eventId, idempotencyKey: envelope.idempotencyKey, aggregateId: envelope.aggregateId, eventType: envelope.eventType, contractVersion: envelope.contractVersion, payloadHash: jsonHash(envelope.payload), occurredAt, responseJson: response } });

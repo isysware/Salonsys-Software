@@ -143,7 +143,7 @@ export function isTenantFeatureEnabled(
     return entitlement.enabledFeatures.includes(featureKey);
   }
   if (Object.prototype.hasOwnProperty.call(entitlement.enabledFeatures, featureKey)) {
-    return entitlement.enabledFeatures[featureKey] !== false;
+    return entitlement.enabledFeatures[featureKey] === true;
   }
   return false;
 }

@@ -84,6 +84,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     role:       user.role,
     branchId:   user.branchId,
     staffId:    user.staffId,
+    entitlement: user.tenant?.entitlement,
   };
   req.tenantId = user.tenantId;
 

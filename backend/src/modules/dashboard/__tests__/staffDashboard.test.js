@@ -33,7 +33,10 @@ const staffUser = {
   email: 'zara@example.com',
   role: 'STAFF',
   tenantId: 'tenant-test',
-  tenant: { id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true },
+  tenant: {
+    id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true,
+    entitlement: { subscriptionStatus: 'ACTIVE', enabledFeatures: ['reports_basic', 'appointments', 'attendance', 'commission', 'tips'] },
+  },
   isActive: true,
   branchId: 'branch-1',
   staffId: 'staff-1',

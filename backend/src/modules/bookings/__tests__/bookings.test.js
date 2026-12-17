@@ -37,7 +37,10 @@ const adminBranch1 = {
   email: 'admin@example.com',
   role: 'ADMIN',
   tenantId: 'tenant-test',
-  tenant: { id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true },
+  tenant: {
+    id: 'tenant-test', slug: 'test', name: 'Test', status: 'ACTIVE', isActive: true,
+    entitlement: { subscriptionStatus: 'ACTIVE', enabledFeatures: ['bookings', 'pos', 'clients', 'client_khata', 'reports_basic'] },
+  },
   isActive: true,
   branchId: 'branch-1',
   staffId: null,

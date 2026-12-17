@@ -12,6 +12,11 @@ import { toDec } from '../../lib/money.js';
 import { formatPhoneNumber, normalizePhoneDigits } from '../../lib/phone.js';
 import { toClientDTO } from './clients.mapper.js';
 
+const hasFeature = (actor, key) => {
+  const features = actor?.entitlement?.enabledFeatures;
+  return Array.isArray(features) ? features.includes(key) : features?.[key] === true;
+};
+
 /**
  * Derived stats per client: outstanding dues and distinct visit dates
  * (a day with an invoice or a completed appointment counts once).
@@ -67,7 +72,11 @@ export const clientStats = async (clientIds, tx = prisma, actor) => {
 };
 
 const withStats = async (clients, tx, actor) => {
-  const stats = await clientStats(clients.map((c) => c.id), tx, actor);
+  // Client directory is independent from Khata. Do not fetch or expose
+  // balances/bookings for plans that do not contract the Khata capability.
+  const stats = hasFeature(actor, 'client_khata')
+    ? await clientStats(clients.map((c) => c.id), tx, actor)
+    : new Map(clients.map((c) => [c.id, { totalVisits: 0, lastVisitDate: undefined }]));
   return clients.map((c) => toClientDTO(c, stats.get(c.id)));
 };
 

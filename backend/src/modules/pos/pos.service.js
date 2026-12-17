@@ -28,6 +28,7 @@ import { loadBooking, reviseBooking, bookingHistory } from '../bookings/bookings
 import { netPayments } from '../bookings/bookings.pricing.js';
 import { findOrCreateClient } from '../clients/clients.service.js';
 import { toInvoiceDTO } from './pos.mapper.js';
+import { assertFeatureEnabled } from '../../lib/entitlement.js';
 
 export const invoiceInclude = {
   lines:    { include: { components: true, batches: true } },
@@ -366,6 +367,7 @@ export const postInvoice = async (input, actor, idempotencyKey, request) => {
     if (tipPaid.greaterThan(tip)) throw badRequest('TIP_OVERPAYMENT', `Tip allocation (${tipPaid} PKR) cannot exceed the tip (${tip} PKR).`);
     if (advanceAdjusted.plus(billPaid).greaterThan(billTotal)) throw badRequest('BOOKING_OVERPAYMENT', 'Advance plus new collection exceeds the final bill.');
     const amountDue = round2(billTotal.minus(billPaid).minus(advanceAdjusted));
+    if (amountDue.greaterThan(0)) assertFeatureEnabled(actor.entitlement, 'client_khata');
     const status = amountDue.isZero() ? 'PAID' : billPaid.plus(advanceAdjusted).greaterThan(0) ? 'PARTIAL' : 'UNPAID';
 
     // ── Customer: dues need a named, reachable customer ──
@@ -665,6 +667,7 @@ export const postInvoice = async (input, actor, idempotencyKey, request) => {
 // ═══ OUTSTANDING DUES COLLECTION ══════════════════════════════════════════════
 
 export const collectPayment = async (input, actor, request) => {
+  assertFeatureEnabled(actor.entitlement, 'client_khata');
   if (actor.role === 'STAFF') throw forbidden('FORBIDDEN', 'Access Denied: Staff members cannot collect bill payments.');
   return paymentPosting(actor, request, async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
@@ -748,6 +751,7 @@ export const collectPayment = async (input, actor, request) => {
 };
 
 export const reverseCollection = (input, actor, request) => paymentPosting(actor, request, async (tx) => {
+  assertFeatureEnabled(actor.entitlement, 'client_khata');
   await tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE id = ${input.invoiceId} AND "tenantId" = ${rawTenantId()} FOR UPDATE`;
   const invoice = await loadInvoice(tx, input.invoiceId);
   assertInvoiceAccess(actor, invoice);

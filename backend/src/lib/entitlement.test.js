@@ -36,4 +36,25 @@ describe('plan entitlement enforcement', () => {
     expect(featureForPath('/api/v1/clients/123').key).toBe('clients');
     expect(featureForPath('/api/v1/unknown-premium-route').unknown).toBe(true);
   });
+
+  it('treats Client Khata as an explicit action entitlement', () => {
+    expect(() => assertFeatureEnabled(basic, 'client_khata')).not.toThrow();
+    expect(() => assertFeatureEnabled({ subscriptionStatus: 'ACTIVE', enabledFeatures: ['clients'] }, 'client_khata'))
+      .toThrowError(expect.objectContaining({ code: 'MODULE_NOT_ENTITLED', status: 403 }));
+  });
+
+  it('maps module reports identically to their Operational capability', () => {
+    expect(featureForPath('/api/v1/auth/me').exempt).toBe(true);
+    expect(featureForPath('/api/v1/auth/change-password').exempt).toBe(true);
+    expect(featureForPath('/api/v1/auth/unknown').unknown).toBe(true);
+    expect(featureForPath('/api/v1/auth/me/unknown').unknown).toBe(true);
+    expect(featureForPath('/api/v1/reports/appointments').key).toBe('appointments');
+    expect(featureForPath('/api/v1/reports/inventory').key).toBe('inventory');
+    expect(featureForPath('/api/v1/reports/inventory-movement').key).toBe('inventory');
+    expect(featureForPath('/api/v1/reports/attendance-overtime').key).toBe('reports_advanced');
+    for (const path of ['/reports/appointments', '/reports/inventory', '/reports/attendance-overtime']) {
+      expect(() => assertFeatureEnabled(basic, featureForPath(path).key))
+        .toThrowError(expect.objectContaining({ status: 403 }));
+    }
+  });
 });

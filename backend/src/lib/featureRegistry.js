@@ -12,7 +12,7 @@ export const featureForPath = (path = '') => {
     const prefix = value.paths.find((candidate) => boundary(normalized, candidate));
     if (prefix) return { key, implemented: value.implemented, prefix };
   }
-  if (registry.tenantExemptPaths.some((prefix) => boundary(normalized, prefix))) {
+  if (registry.tenantCommonExactPaths.includes(normalized) || registry.tenantExemptPaths.some((prefix) => boundary(normalized, prefix))) {
     return { key: null, exempt: true };
   }
   return { key: null, unknown: true };
