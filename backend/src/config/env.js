@@ -76,6 +76,16 @@ export const buildEnvConfig = (raw = process.env) => {
   const rawCorsOrigin = raw.CORS_ORIGIN ?? (isProd ? '' : 'http://localhost:3000,http://localhost:3002');
   const corsOrigins = parseCorsOrigins(rawCorsOrigin, { isProduction: isProd });
 
+  const integrationEnabled = raw.OPERATIONAL_INTEGRATION_ENABLED === 'true';
+  const integrationEnvironment = raw.INTEGRATION_ENVIRONMENT ? String(raw.INTEGRATION_ENVIRONMENT).trim().toUpperCase() : '';
+  const integrationExpectedDatabase = raw.INTEGRATION_EXPECTED_DATABASE ? String(raw.INTEGRATION_EXPECTED_DATABASE).trim() : '';
+  if (integrationEnabled && !['QA', 'DEVELOPMENT', 'PRODUCTION'].includes(integrationEnvironment)) {
+    throw new Error('[Integration Config Error] INTEGRATION_ENVIRONMENT must be explicitly set when integration is enabled.');
+  }
+  if (integrationEnabled && !integrationExpectedDatabase) {
+    throw new Error('[Integration Config Error] INTEGRATION_EXPECTED_DATABASE is required when integration is enabled.');
+  }
+
   return {
     port:              parseInt(raw.PORT || '5000', 10),
     nodeEnv,
@@ -92,7 +102,10 @@ export const buildEnvConfig = (raw = process.env) => {
     corsOrigin:        corsOrigins.join(','),
     corsOrigins,
     tz:                raw.TZ || 'Asia/Karachi',
-    integrationEnabled: raw.OPERATIONAL_INTEGRATION_ENABLED === 'true',
+    integrationEnabled,
+    integrationEnvironment,
+    integrationExpectedDatabase,
+    integrationAllowedDestinationUrl: raw.INTEGRATION_ALLOWED_DESTINATION_URL ? String(raw.INTEGRATION_ALLOWED_DESTINATION_URL).trim() : '',
     integrationToken: raw.OPERATIONAL_INTEGRATION_TOKEN ? String(raw.OPERATIONAL_INTEGRATION_TOKEN).trim() : '',
     integrationContractVersion: raw.OPERATIONAL_INTEGRATION_CONTRACT_VERSION || '2026-12-11.v1',
   };

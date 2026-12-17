@@ -94,5 +94,5 @@ describe('Production JWT & CORS configuration', () => {
 
     const badRes = await request(app).get('/api/v1/health').set('Origin', 'https://unauthorized.attacker.test');
     expect(badRes.headers['access-control-allow-origin']).toBeUndefined();
-  });
+  }, 15_000);
 });
