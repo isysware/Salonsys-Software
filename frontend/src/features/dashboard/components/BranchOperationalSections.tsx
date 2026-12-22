@@ -18,11 +18,11 @@ import {
   Lock,
 } from 'lucide-react';
 
-const LockedDashboardCard: React.FC<{ label: string }> = ({ label }) => (
-  <div className="rounded-[24px] p-5 min-h-[128px] border border-slate-200 bg-slate-50/80 flex flex-col justify-between text-slate-500">
-    <div className="flex items-center justify-between"><span className="text-xs font-bold text-slate-600">{label}</span><Lock className="w-4 h-4" /></div>
-    <p className="text-xs">Not included in the current plan</p>
-  </div>
+const LockedDashboardCard: React.FC<{ label: string; onClick?: () => void; dark?: boolean }> = ({ label, onClick, dark = false }) => (
+  <button type="button" onClick={onClick} className={`relative overflow-hidden rounded-[24px] p-5 min-h-[128px] text-left border shadow-sm transition-all duration-300 group ${dark ? 'bg-gradient-to-br from-[#B3396D] via-[#9B2A5A] to-[#801D48] text-white border-white/20' : 'border-[#F1DEE3]/80 bg-white text-[#18191B] hover:border-[#B82E69]/30'}`}>
+    <div className="relative z-10 flex items-center justify-between"><span className={`text-xs font-bold ${dark ? 'text-white' : 'text-[#18191B]'}`}>{label}</span><Lock className={`w-4 h-4 ${dark ? 'text-white/90' : 'text-[#B82E69]'}`} /></div>
+    <div className={`relative z-10 mt-7 text-2xl font-extrabold tracking-tight ${dark ? 'text-white/70' : 'text-slate-300'}`}>—</div>
+  </button>
 );
 
 interface BranchOperationalSectionsProps {
@@ -229,7 +229,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
           </div>
         </div>
 
-        </> : <LockedDashboardCard label="Appointments" />}
+        </> : <LockedDashboardCard label="Appointments" dark onClick={onNavigateAppointments} />}
         {/* Card 3: Total Services (Rich Burgundy Velvet Gradient) */}
         <div className="relative overflow-hidden rounded-[24px] p-5 bg-gradient-to-br from-[#7E1A47] via-[#6B133A] to-[#550C2C] text-white border border-white/20 shadow-sm transition-all duration-300 hover:shadow-md group">
           {/* Stylized Salon Scissors Watermark */}
@@ -542,7 +542,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </> : <LockedDashboardCard label="Cash Drawer" />}
+        </> : <LockedDashboardCard label="Cash Drawer" onClick={onNavigateSettlement} />}
 
         {/* Online Bank Accounts */}
         {showAccounts ? <>
@@ -577,7 +577,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </> : <LockedDashboardCard label="Bank & Digital Accounts" />}
+        </> : <LockedDashboardCard label="Bank & Digital Accounts" onClick={onNavigateAccounts} />}
 
         {/* Outstanding Receivables */}
         {showReceivables ? <>
@@ -614,7 +614,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </> : <LockedDashboardCard label="Receivables" />}
+        </> : <LockedDashboardCard label="Receivables" onClick={onNavigateInvoices} />}
       </div>
     </div>
   );

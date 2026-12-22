@@ -18,14 +18,14 @@ import {
   ChevronDown,
 } from 'lucide-react';
 
-const LockedDashboardCard: React.FC<{ label: string }> = ({ label }) => (
-  <Card variant="glass" padding="none" className="p-6 rounded-2xl border border-slate-200 bg-slate-50/80 text-slate-500">
+const LockedDashboardCard: React.FC<{ label: string; onClick?: () => void }> = ({ label, onClick }) => (
+  <button type="button" onClick={onClick} className="p-6 text-left rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all w-full">
     <div className="flex items-center justify-between">
-      <h3 className="text-base font-semibold text-slate-700">{label}</h3>
-      <Lock className="w-4 h-4" />
+      <h3 className="text-base font-semibold text-[#18191B]">{label}</h3>
+      <Lock className="w-4 h-4 text-[#B82E69]" />
     </div>
-    <p className="text-xs mt-3">Not included in the current plan</p>
-  </Card>
+    <div className="text-2xl font-extrabold text-slate-300 mt-5">—</div>
+  </button>
 );
 
 export const AdminDashboard: React.FC = () => {
@@ -231,7 +231,7 @@ export const AdminDashboard: React.FC = () => {
             Manual Overtime Entry →
           </button>
         </div>
-      </Card> : <LockedDashboardCard label="Staff Attendance" />}
+      </Card> : <LockedDashboardCard label="Staff Attendance" onClick={() => navigate('/operations/attendance')} />}
     </div>
   );
 };
