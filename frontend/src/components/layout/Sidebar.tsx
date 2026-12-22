@@ -5,7 +5,7 @@ import { NAVIGATION_GROUPS } from '../../config/navigation';
 import { getDefaultRouteForRole } from '../../lib/permissions';
 import { isUniversalUiRoute, routeEntitlementKey, routeFeatureKey } from '../../lib/tenant';
 import { NavIcon } from './NavIcon';
-import { Scissors, ChevronDown, Sparkles, LogOut } from 'lucide-react';
+import { Scissors, ChevronDown, Sparkles, LogOut, Lock } from 'lucide-react';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -86,13 +86,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       .map((item) => ({
         ...item,
         children: item.children
-          ? item.children.filter((child) => child.allowedRoles.includes(user.role) && isEnabled(child.href))
+          ? item.children.filter((child) => child.allowedRoles.includes(user.role))
           : undefined,
       }))
-      // A parent is a navigation container, not an entitlement by itself. Keep it
-      // when at least one authorized child is enabled (for example bookings,
-      // clients, or services while appointments is disabled).
-      .filter((item) => item.children ? item.children.length > 0 : isEnabled(item.href))
+      // Role-authorized commercial items remain visible when locked by plan.
+      // Plan state is communicated with the lock treatment, never by removing
+      // the existing module from the navigation.
+      .filter((item) => item.children ? item.children.length > 0 : true)
       ;
     if (visibleItems.length === 0) return null;
     return { ...group, items: visibleItems };
@@ -103,6 +103,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (onNavigate) {
       onNavigate();
     }
+  };
+
+  const isLocked = (href: string) => {
+    const f = routeFeatureKey(href);
+    const pageKey = entitlement?.entitlementMode === 'PAGE_LEVEL' ? routeEntitlementKey(href) : null;
+    return !(pageKey ? hasFeature(pageKey) : (f ? hasFeature(f) : isUniversalUiRoute(href)));
   };
 
   {/* ── 1. COLLAPSED VIEW: DOCKED FLOATING PILL DOCK (MATCHING IMAGE 1) ── */}
@@ -233,6 +239,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   ? expandedMenus[item.id]
                   : isChildActive;
                 const isActive = (!hasChildren && isRouteMatching(item.href, pathname)) || (hasChildren && isChildActive);
+                const locked = !hasChildren && isLocked(item.href);
 
                 return (
                   <div key={item.id} className="space-y-0.5">
@@ -281,6 +288,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               isActive ? 'text-[#B82E69]' : 'text-[#A38D98] group-hover:text-[#18191B]'
                             } ${isExpanded ? 'rotate-180' : ''}`}
                           />
+                        ) : locked ? (
+                          <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-label="Feature locked" />
                         ) : item.badge ? (
                           <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold transition-colors ${
                             isActive
@@ -298,6 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div className="ml-6 pl-3 border-l-2 border-[#B82E69]/25 space-y-1 py-1 my-1">
                         {item.children!.map((child) => {
                           const isCurrent = isRouteMatching(child.href, pathname);
+                          const childLocked = isLocked(child.href);
                           return (
                             <button
                               key={child.id}
@@ -306,10 +316,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               className={`w-full text-left py-1.5 px-3 rounded-lg text-[12.5px] transition-all cursor-pointer block truncate border-0 ${
                                 isCurrent
                                   ? 'text-[#B82E69] font-bold bg-[#FDF2F5] shadow-2xs'
-                                  : 'text-[#78616C] hover:text-[#18191B] font-medium hover:bg-[#FAF8F9]'
+                                  : childLocked ? 'text-slate-400 hover:text-slate-600 font-medium hover:bg-slate-50' : 'text-[#78616C] hover:text-[#18191B] font-medium hover:bg-[#FAF8F9]'
                               }`}
                             >
-                              {child.label}
+                              <span className="flex items-center justify-between gap-2"><span>{child.label}</span>{childLocked && <Lock className="w-3 h-3 shrink-0" aria-label="Feature locked" />}</span>
                             </button>
                           );
                         })}

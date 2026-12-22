@@ -58,6 +58,7 @@ import { StaffCommissionReportPage } from '../features/reports/StaffCommissionRe
 import { AttendanceOvertimeReportPage } from '../features/reports/AttendanceOvertimeReportPage';
 import { ScheduledModuleView } from '../features/scaffold/ScheduledModuleView';
 import { AccessDeniedView } from '../features/scaffold/AccessDeniedView';
+import { LockedFeaturePage } from '../features/scaffold/LockedFeaturePage';
 import { ScissorLoader } from '../components/ui/ScissorLoader';
 
 export const AppRouter: React.FC = () => {
@@ -101,10 +102,7 @@ export const AppRouter: React.FC = () => {
     const featureKey = (entitlement?.entitlementMode === 'PAGE_LEVEL' ? routeEntitlementKey(pathname) : null) || routeFeatureKey(pathname);
     if (featureKey && !hasFeature(featureKey)) {
       return (
-        <AccessDeniedView
-          attemptedPath={pathname}
-          reason={`The '${featureKey}' module is not enabled on your salon subscription plan.`}
-        />
+        <LockedFeaturePage featureName={featureKey} />
       );
     }
     if (!featureKey && !isUniversalUiRoute(pathname)) {
