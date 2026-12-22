@@ -19,12 +19,14 @@ import {
 } from 'lucide-react';
 
 const LockedDashboardCard: React.FC<{ label: string; onClick?: () => void }> = ({ label, onClick }) => (
-  <button type="button" onClick={onClick} className="p-6 text-left rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all w-full">
+  <button type="button" onClick={onClick} className="p-6 text-left overflow-hidden relative group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all w-full">
     <div className="flex items-center justify-between">
       <h3 className="text-base font-semibold text-[#18191B]">{label}</h3>
       <Lock className="w-4 h-4 text-[#B82E69]" />
     </div>
+    <p className="text-xs text-slate-400 mt-1">Staff Active On Duty Today</p>
     <div className="text-2xl font-extrabold text-slate-300 mt-5">—</div>
+    <div className="mt-4 pt-3 text-xs text-slate-400">Need to record approved manual overtime?</div>
   </button>
 );
 

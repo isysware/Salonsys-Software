@@ -18,13 +18,31 @@ import {
   Lock,
 } from 'lucide-react';
 
-const LockedDashboardCard: React.FC<{ label: string; onClick?: () => void; dark?: boolean }> = ({ label, onClick, dark = false }) => (
-  <button type="button" onClick={onClick} className={`relative overflow-hidden rounded-[24px] p-5 min-h-[128px] text-left border shadow-sm transition-all duration-300 group ${dark ? 'bg-gradient-to-br from-[#B3396D] via-[#9B2A5A] to-[#801D48] text-white border-white/20' : 'border-[#F1DEE3]/80 bg-white text-[#18191B] hover:border-[#B82E69]/30'}`}>
-    <div className="relative z-10 flex items-center justify-between"><span className={`text-xs font-bold ${dark ? 'text-white' : 'text-[#18191B]'}`}>{label}</span><Lock className={`w-4 h-4 ${dark ? 'text-white/90' : 'text-[#B82E69]'}`} /></div>
-    <div className={`relative z-10 mt-7 text-2xl font-extrabold tracking-tight ${dark ? 'text-white/70' : 'text-slate-300'}`}>—</div>
-  </button>
-);
+type LockedCardKind = 'appointments' | 'cash' | 'accounts' | 'receivables';
 
+const LOCKED_CARD_META: Record<LockedCardKind, { title: string; description: string; Icon: React.ElementType; dark?: boolean }> = {
+  appointments: { title: 'Appointments', description: 'Total Appointments', Icon: Calendar, dark: true },
+  cash: { title: 'Counter Cash Drawer', description: 'Collected today:', Icon: Wallet },
+  accounts: { title: 'Bank & Digital Accounts', description: 'Digital received today:', Icon: Landmark },
+  receivables: { title: 'Outstanding Receivables', description: 'Total discounts granted:', Icon: Receipt },
+};
+
+const LockedDashboardCard: React.FC<{ kind: LockedCardKind; onClick?: () => void }> = ({ kind, onClick }) => {
+  const { title, description, Icon, dark } = LOCKED_CARD_META[kind];
+  return (
+    <button type="button" onClick={onClick} className={`relative overflow-hidden rounded-[24px] p-5 text-left border shadow-sm transition-all duration-300 group w-full ${dark ? 'bg-gradient-to-br from-[#B3396D] via-[#9B2A5A] to-[#801D48] text-white border-white/20' : 'p-5 sm:p-6 space-y-2 rounded-2xl border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 text-[#18191B]'}`}>
+      <div className="relative z-10 flex items-center justify-between">
+        <span className={`text-xs font-bold flex items-center gap-2 ${dark ? 'text-white' : 'text-[#18191B]'}`}>
+          <span className={`w-8 h-8 rounded-xl flex items-center justify-center border ${dark ? 'bg-white/15 text-white border-white/20' : 'bg-[#FAF8F9] text-[#18191B] border-[#F1DEE3]/80'}`}><Icon className={`w-4 h-4 ${dark ? 'text-white' : 'text-[#B82E69]'}`} /></span>
+          {title}
+        </span>
+        <Lock className={`w-4 h-4 ${dark ? 'text-white/90' : 'text-[#B82E69]'}`} />
+      </div>
+      <div className="relative z-10 pt-1"><p className={`text-2xl sm:text-3xl font-extrabold font-mono tabular-nums tracking-tight ${dark ? 'text-white/70' : 'text-slate-300'}`}>—</p></div>
+      <div className={`relative z-10 flex items-center justify-between text-xs pt-2 ${dark ? 'text-white/80' : 'text-[#78616C]'}`}><span>{description}</span><span className="font-semibold font-mono">—</span></div>
+    </button>
+  );
+};
 interface BranchOperationalSectionsProps {
   branchId?: string;
   metrics: BranchFinancialMetrics;
@@ -229,7 +247,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
           </div>
         </div>
 
-        </> : <LockedDashboardCard label="Appointments" dark onClick={onNavigateAppointments} />}
+        </> : <LockedDashboardCard kind="appointments" onClick={onNavigateAppointments} />}
         {/* Card 3: Total Services (Rich Burgundy Velvet Gradient) */}
         <div className="relative overflow-hidden rounded-[24px] p-5 bg-gradient-to-br from-[#7E1A47] via-[#6B133A] to-[#550C2C] text-white border border-white/20 shadow-sm transition-all duration-300 hover:shadow-md group">
           {/* Stylized Salon Scissors Watermark */}
@@ -542,7 +560,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </> : <LockedDashboardCard label="Cash Drawer" onClick={onNavigateSettlement} />}
+        </> : <LockedDashboardCard kind="cash" onClick={onNavigateSettlement} />}
 
         {/* Online Bank Accounts */}
         {showAccounts ? <>
@@ -577,7 +595,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </> : <LockedDashboardCard label="Bank & Digital Accounts" onClick={onNavigateAccounts} />}
+        </> : <LockedDashboardCard kind="accounts" onClick={onNavigateAccounts} />}
 
         {/* Outstanding Receivables */}
         {showReceivables ? <>
@@ -614,7 +632,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </> : <LockedDashboardCard label="Receivables" onClick={onNavigateInvoices} />}
+        </> : <LockedDashboardCard kind="receivables" onClick={onNavigateInvoices} />}
       </div>
     </div>
   );
