@@ -156,7 +156,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
   return (
     <div className="space-y-6 font-sans">
       {/* ── 1. TOP OVERVIEW: 4 VIBRANT HIGH-IMPACT GRADIENT METRIC CARDS ── */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${showAppointments ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:grid-cols-4">
         {/* Card 1: Total Clients (Deep Berry Velvet Gradient) */}
         <div className="relative overflow-hidden rounded-[24px] p-5 bg-gradient-to-br from-[#9D2558] via-[#851C47] to-[#6A1237] text-white border border-white/20 shadow-sm transition-all duration-300 hover:shadow-md group">
           {/* Stylized Clients / Users Silhouette Watermark */}
@@ -508,7 +508,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
 
       </>}
       {/* ── 3. BOTTOM SECTION: FINANCIAL CUSTODY & DRAWER TILLS (SOLID CLEAN WHITE KPI CARDS) ── */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-5 pt-1 ${[showCash, showAccounts, showReceivables].filter(Boolean).length === 1 ? 'md:grid-cols-1' : [showCash, showAccounts, showReceivables].filter(Boolean).length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-1 md:grid-cols-3">
         {/* Physical Cash Drawer */}
         {showCash ? <>
         <Card variant="glass" padding="none" className="p-5 sm:p-6 space-y-2 relative overflow-hidden group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
