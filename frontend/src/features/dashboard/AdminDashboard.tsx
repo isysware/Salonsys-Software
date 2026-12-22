@@ -147,6 +147,9 @@ export const AdminDashboard: React.FC = () => {
         revenueTrend={data.revenueTrend}
         categoryBreakdown={data.categoryBreakdown}
         showAppointments={hasFeature('appointments')}
+        showCash={hasFeature('page.cash.balance_sheet')}
+        showAccounts={hasFeature('page.cash.payment_accounts')}
+        showReceivables={hasFeature('capability.client_khata') || hasFeature('report.receivables')}
         onNavigateAppointments={hasFeature('appointments') ? () => navigate('/operations/appointments') : undefined}
         onNavigateBookings={() => navigate('/operations/bookings')}
         onNavigateInvoices={() => navigate('/reports/sales-invoices')}
@@ -155,7 +158,7 @@ export const AdminDashboard: React.FC = () => {
       />
 
       {/* ── STAFF ATTENDANCE SUMMARY FOR BRANCH ADMIN ── */}
-      <Card variant="glass" padding="none" className="p-6 overflow-hidden relative group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
+      {hasFeature('page.attendance.punches') && <Card variant="glass" padding="none" className="p-6 overflow-hidden relative group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
         <div className="relative z-10 flex items-center justify-between pb-4 border-0 flex-wrap gap-2">
           <div>
             <h3 className="text-base font-semibold text-[#18191B] tracking-tight">
@@ -218,7 +221,7 @@ export const AdminDashboard: React.FC = () => {
             Manual Overtime Entry →
           </button>
         </div>
-      </Card>
+      </Card>}
     </div>
   );
 };
