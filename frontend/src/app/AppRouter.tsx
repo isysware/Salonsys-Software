@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { canAccessRoute, getDefaultRouteForRole } from '../lib/permissions';
-import { detectUrlTenantManipulation, routeFeatureKey } from '../lib/tenant';
+import { detectUrlTenantManipulation, isUniversalUiRoute, routeFeatureKey } from '../lib/tenant';
 import { NAVIGATION_GROUPS } from '../config/navigation';
 import { LoginPage } from '../features/auth/LoginPage';
 import { OwnerActivationPage } from '../features/auth/OwnerActivationPage';
@@ -106,6 +106,9 @@ export const AppRouter: React.FC = () => {
           reason={`The '${featureKey}' module is not enabled on your salon subscription plan.`}
         />
       );
+    }
+    if (!featureKey && !isUniversalUiRoute(pathname)) {
+      return <AccessDeniedView attemptedPath={pathname} reason="This commercial route has no active entitlement mapping." />;
     }
 
     const isAuthorized = canAccessRoute(user, pathname);

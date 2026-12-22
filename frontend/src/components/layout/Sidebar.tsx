@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { NAVIGATION_GROUPS } from '../../config/navigation';
 import { getDefaultRouteForRole } from '../../lib/permissions';
-import { routeFeatureKey } from '../../lib/tenant';
+import { isUniversalUiRoute, routeFeatureKey } from '../../lib/tenant';
 import { NavIcon } from './NavIcon';
 import { Scissors, ChevronDown, Sparkles, LogOut } from 'lucide-react';
 
@@ -78,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (!group.allowedRoles.includes(user.role)) return null;
     const isEnabled = (href: string) => {
       const f = routeFeatureKey(href);
-      return !f || hasFeature(f);
+      return f ? hasFeature(f) : isUniversalUiRoute(href);
     };
     const visibleItems = group.items
       .filter((item) => item.allowedRoles.includes(user.role))

@@ -133,6 +133,24 @@ const IMPLEMENTED_FEATURE_KEYS = new Set(
 
 const pathMatches = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
+const UNIVERSAL_UI_PATHS = [
+  '/dashboard',
+  '/admin/branches',
+  '/admin/users',
+  '/admin/users-access',
+  '/admin/branch-settings',
+  '/admin/salon-profile',
+  '/admin/activity-log',
+  '/my-performance',
+  '/my-attendance',
+  '/my-reports',
+];
+
+/** Explicit allow-list for routes that are universal and must not require a commercial feature. */
+export function isUniversalUiRoute(pathname: string): boolean {
+  return UNIVERSAL_UI_PATHS.some((prefix) => pathMatches(pathname.toLowerCase(), prefix));
+}
+
 /** Checks a synced feature flag using the same deny-by-default contract as Operational backend. */
 export function isTenantFeatureEnabled(
   entitlement: TenantEntitlementSummary | null | undefined,
