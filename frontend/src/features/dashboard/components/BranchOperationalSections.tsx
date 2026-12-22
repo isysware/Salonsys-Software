@@ -15,7 +15,15 @@ import {
   Landmark,
   Receipt,
   Plus,
+  Lock,
 } from 'lucide-react';
+
+const LockedDashboardCard: React.FC<{ label: string }> = ({ label }) => (
+  <div className="rounded-[24px] p-5 min-h-[128px] border border-slate-200 bg-slate-50/80 flex flex-col justify-between text-slate-500">
+    <div className="flex items-center justify-between"><span className="text-xs font-bold text-slate-600">{label}</span><Lock className="w-4 h-4" /></div>
+    <p className="text-xs">Not included in the current plan</p>
+  </div>
+);
 
 interface BranchOperationalSectionsProps {
   branchId?: string;
@@ -184,7 +192,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
           </div>
         </div>
 
-        {showAppointments && <>
+        {showAppointments ? <>
         {/* Card 2: Total Appointments (Rose Plum Gradient) */}
         <div className="relative overflow-hidden rounded-[24px] p-5 bg-gradient-to-br from-[#B3396D] via-[#9B2A5A] to-[#801D48] text-white border border-white/20 shadow-sm transition-all duration-300 hover:shadow-md group">
           {/* Stylized Calendar / Appointments Schedule Watermark */}
@@ -221,7 +229,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
           </div>
         </div>
 
-        </>}
+        </> : <LockedDashboardCard label="Appointments" />}
         {/* Card 3: Total Services (Rich Burgundy Velvet Gradient) */}
         <div className="relative overflow-hidden rounded-[24px] p-5 bg-gradient-to-br from-[#7E1A47] via-[#6B133A] to-[#550C2C] text-white border border-white/20 shadow-sm transition-all duration-300 hover:shadow-md group">
           {/* Stylized Salon Scissors Watermark */}
@@ -502,7 +510,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
       {/* ── 3. BOTTOM SECTION: FINANCIAL CUSTODY & DRAWER TILLS (SOLID CLEAN WHITE KPI CARDS) ── */}
       <div className={`grid grid-cols-1 sm:grid-cols-2 gap-5 pt-1 ${[showCash, showAccounts, showReceivables].filter(Boolean).length === 1 ? 'md:grid-cols-1' : [showCash, showAccounts, showReceivables].filter(Boolean).length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
         {/* Physical Cash Drawer */}
-        {showCash && <>
+        {showCash ? <>
         <Card variant="glass" padding="none" className="p-5 sm:p-6 space-y-2 relative overflow-hidden group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
           <div className="relative z-10 flex items-center justify-between">
             <span className="text-xs font-bold text-[#18191B] flex items-center gap-2">
@@ -534,10 +542,10 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </>}
+        </> : <LockedDashboardCard label="Cash Drawer" />}
 
         {/* Online Bank Accounts */}
-        {showAccounts && <>
+        {showAccounts ? <>
         <Card variant="glass" padding="none" className="p-5 sm:p-6 space-y-2 relative overflow-hidden group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
           <div className="relative z-10 flex items-center justify-between">
             <span className="text-xs font-bold text-[#18191B] flex items-center gap-2">
@@ -569,10 +577,10 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </>}
+        </> : <LockedDashboardCard label="Bank & Digital Accounts" />}
 
         {/* Outstanding Receivables */}
-        {showReceivables && <>
+        {showReceivables ? <>
         <Card variant="glass" padding="none" className="p-5 sm:p-6 space-y-2 relative overflow-hidden group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
           <div className="relative z-10 flex items-center justify-between">
             <span className="text-xs font-bold text-[#18191B] flex items-center gap-2">
@@ -606,7 +614,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
             </button>
           )}
         </Card>
-        </>}
+        </> : <LockedDashboardCard label="Receivables" />}
       </div>
     </div>
   );

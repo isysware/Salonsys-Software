@@ -18,6 +18,16 @@ import {
   ChevronDown,
 } from 'lucide-react';
 
+const LockedDashboardCard: React.FC<{ label: string }> = ({ label }) => (
+  <Card variant="glass" padding="none" className="p-6 rounded-2xl border border-slate-200 bg-slate-50/80 text-slate-500">
+    <div className="flex items-center justify-between">
+      <h3 className="text-base font-semibold text-slate-700">{label}</h3>
+      <Lock className="w-4 h-4" />
+    </div>
+    <p className="text-xs mt-3">Not included in the current plan</p>
+  </Card>
+);
+
 export const AdminDashboard: React.FC = () => {
   const { user, demoDate, hasFeature } = useAuth();
   const { navigate } = useRouter();
@@ -158,7 +168,7 @@ export const AdminDashboard: React.FC = () => {
       />
 
       {/* ── STAFF ATTENDANCE SUMMARY FOR BRANCH ADMIN ── */}
-      {hasFeature('page.attendance.punches') && <Card variant="glass" padding="none" className="p-6 overflow-hidden relative group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
+      {hasFeature('page.attendance.punches') ? <Card variant="glass" padding="none" className="p-6 overflow-hidden relative group rounded-2xl border border-[#F1DEE3]/80 bg-white shadow-2xs hover:shadow-xs hover:border-[#B82E69]/30 transition-all">
         <div className="relative z-10 flex items-center justify-between pb-4 border-0 flex-wrap gap-2">
           <div>
             <h3 className="text-base font-semibold text-[#18191B] tracking-tight">
@@ -221,7 +231,7 @@ export const AdminDashboard: React.FC = () => {
             Manual Overtime Entry →
           </button>
         </div>
-      </Card>}
+      </Card> : <LockedDashboardCard label="Staff Attendance" />}
     </div>
   );
 };
