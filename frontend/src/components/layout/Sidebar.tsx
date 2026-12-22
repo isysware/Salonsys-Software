@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { NAVIGATION_GROUPS } from '../../config/navigation';
 import { getDefaultRouteForRole } from '../../lib/permissions';
-import { isUniversalUiRoute, routeFeatureKey } from '../../lib/tenant';
+import { isUniversalUiRoute, routeEntitlementKey, routeFeatureKey } from '../../lib/tenant';
 import { NavIcon } from './NavIcon';
 import { Scissors, ChevronDown, Sparkles, LogOut } from 'lucide-react';
 
@@ -44,7 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   className = '',
   onNavigate,
 }) => {
-  const { user, tenant, hasFeature, allBranches, activeBranchId, logout } = useAuth();
+  const { user, tenant, entitlement, hasFeature, allBranches, activeBranchId, logout } = useAuth();
   const { pathname, navigate } = useRouter();
   const [expandedMenus, setExpandedMenus] = React.useState<Record<string, boolean>>({});
 
@@ -78,7 +78,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (!group.allowedRoles.includes(user.role)) return null;
     const isEnabled = (href: string) => {
       const f = routeFeatureKey(href);
-      return f ? hasFeature(f) : isUniversalUiRoute(href);
+      const pageKey = entitlement?.entitlementMode === 'PAGE_LEVEL' ? routeEntitlementKey(href) : null;
+      return pageKey ? hasFeature(pageKey) : (f ? hasFeature(f) : isUniversalUiRoute(href));
     };
     const visibleItems = group.items
       .filter((item) => item.allowedRoles.includes(user.role))

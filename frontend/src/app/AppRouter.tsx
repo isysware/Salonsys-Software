@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { canAccessRoute, getDefaultRouteForRole } from '../lib/permissions';
-import { detectUrlTenantManipulation, isUniversalUiRoute, routeFeatureKey } from '../lib/tenant';
+import { detectUrlTenantManipulation, isUniversalUiRoute, routeEntitlementKey, routeFeatureKey } from '../lib/tenant';
 import { NAVIGATION_GROUPS } from '../config/navigation';
 import { LoginPage } from '../features/auth/LoginPage';
 import { OwnerActivationPage } from '../features/auth/OwnerActivationPage';
@@ -61,7 +61,7 @@ import { AccessDeniedView } from '../features/scaffold/AccessDeniedView';
 import { ScissorLoader } from '../components/ui/ScissorLoader';
 
 export const AppRouter: React.FC = () => {
-  const { user, session, tenant, hasFeature, isLoading } = useAuth();
+  const { user, session, tenant, entitlement, hasFeature, isLoading } = useAuth();
   const { pathname, currentRoute, navigate } = useRouter();
 
   const urlTamper = user && session ? detectUrlTenantManipulation(currentRoute, tenant?.slug || user.tenantSlug) : { blocked: false };
@@ -98,7 +98,7 @@ export const AppRouter: React.FC = () => {
     }
 
     // 1. Check role & subscription feature authorization
-    const featureKey = routeFeatureKey(pathname);
+    const featureKey = (entitlement?.entitlementMode === 'PAGE_LEVEL' ? routeEntitlementKey(pathname) : null) || routeFeatureKey(pathname);
     if (featureKey && !hasFeature(featureKey)) {
       return (
         <AccessDeniedView

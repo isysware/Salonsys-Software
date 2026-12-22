@@ -156,7 +156,11 @@ export function isTenantFeatureEnabled(
   entitlement: TenantEntitlementSummary | null | undefined,
   featureKey: string
 ): boolean {
-  if (!entitlement || !entitlement.enabledFeatures || !FEATURE_KEYS.has(featureKey) || !IMPLEMENTED_FEATURE_KEYS.has(featureKey)) return false;
+  if (!entitlement) return false;
+  if (entitlement.entitlementMode === 'PAGE_LEVEL' && (featureKey.startsWith('page.') || featureKey.startsWith('report.') || featureKey.startsWith('capability.'))) {
+    return (entitlement.pageEntitlementKeys || []).includes(featureKey);
+  }
+  if (!entitlement.enabledFeatures || !FEATURE_KEYS.has(featureKey) || !IMPLEMENTED_FEATURE_KEYS.has(featureKey)) return false;
   if (Array.isArray(entitlement.enabledFeatures)) {
     return entitlement.enabledFeatures.includes(featureKey);
   }
@@ -164,6 +168,38 @@ export function isTenantFeatureEnabled(
     return entitlement.enabledFeatures[featureKey] === true;
   }
   return false;
+}
+
+const PAGE_ROUTE_KEYS: Record<string, string> = {
+  '/pos': 'page.pos.billing', '/operations/pos': 'page.pos.billing',
+  '/operations/services-packages': 'page.services.catalogue',
+  '/operations/clients': 'page.clients.directory', '/clients': 'page.clients.directory',
+  '/operations/appointments': 'page.appointments.calendar', '/appointments': 'page.appointments.calendar',
+  '/operations/bookings': 'page.bookings', '/bookings': 'page.bookings',
+  '/operations/staff': 'page.staff.directory', '/operations/attendance': 'page.attendance.punches',
+  '/operations/leaves': 'page.attendance.leaves', '/operations/manual-overtime': 'page.attendance.overtime',
+  '/accounts/payroll': 'page.payroll.generate', '/accounts/salary/generate': 'page.payroll.generate',
+  '/accounts/salary/manage': 'page.payroll.manage', '/accounts/salary/allowances': 'page.payroll.allowances',
+  '/accounts/salary/loans': 'page.payroll.loans', '/accounts/commission': 'page.commission.manage',
+  '/accounts/expenses': 'page.expenses.manage', '/expenses': 'page.expenses.manage',
+  '/accounts/my-balance-sheet': 'page.cash.balance_sheet', '/accounts/account-settlement': 'page.cash.settlement',
+  '/accounts/tips-management': 'page.tips.manage', '/accounts/ledger': 'page.ledger.general',
+  '/operations/inventory': 'page.inventory.stock', '/operations/stock-in': 'page.inventory.purchases',
+  '/operations/suppliers': 'page.vendors.directory', '/operations/supplier-ledger': 'page.vendors.ledger',
+  '/operations/stock-adjustments': 'page.inventory.adjustments',
+  '/reports/income-expense': 'report.income_expense', '/reports/operating-profit': 'report.operating_profit',
+  '/reports/detailed-income': 'report.detailed_income', '/reports/detailed-expenses': 'report.detailed_expenses',
+  '/reports/tax': 'report.tax', '/reports/debit-credit': 'report.debit_credit',
+  '/reports/sales-invoices': 'report.sales_invoices', '/reports/unpaid-invoices': 'report.receivables',
+  '/reports/appointments': 'report.appointments', '/reports/staff-performance': 'report.staff_performance',
+  '/reports/staff-salary': 'report.staff_salary', '/reports/staff-commission': 'report.staff_commission',
+  '/reports/attendance': 'report.attendance_overtime', '/reports/tips-statement': 'report.tips_statement',
+  '/reports/inventory-movement': 'report.inventory_movement',
+};
+
+export function routeEntitlementKey(pathname: string): string | null {
+  const path = pathname.toLowerCase().split('?')[0];
+  return PAGE_ROUTE_KEYS[path] || null;
 }
 
 /** Maps a route pathname to the canonical feature registry key. */

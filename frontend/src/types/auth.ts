@@ -36,6 +36,10 @@ export interface TenantEntitlementSummary {
   maxUsers: number;
   maxStaff: number;
   enabledFeatures: Record<string, boolean> | string[];
+  entitlementMode?: 'LEGACY_MODULES' | 'PAGE_LEVEL';
+  registryVersion?: number;
+  pageEntitlementKeys?: string[];
+  syncVersion?: number;
   trialEndsAt?: string;
   subscriptionStartsAt?: string;
   subscriptionEndsAt?: string;

@@ -8,8 +8,24 @@ const canonicalRegistry = JSON.parse(fs.readFileSync(path.resolve(process.cwd(),
 const canonicalEntries = canonicalRegistry.entries || [];
 const legacyExpansion = canonicalRegistry.legacyFeatureExpansion || {};
 
-const pageKeyForPath = (pathname) => {
+export const pageKeyForPath = (pathname) => {
   const normalized = `/${String(pathname || '').replace(/^\/+/, '').toLowerCase()}`;
+  if (normalized === '/invoices/outstanding' || /\/invoices\/[^/]+\/payments(?:\/[^/]+)?$/.test(normalized)) return 'capability.client_khata';
+  if (normalized === '/reports/operating-profit') return 'report.operating_profit';
+  const reportRouteKeys = {
+    '/reports/income-expense': 'report.income_expense', '/reports/detailed-income': 'report.detailed_income',
+    '/reports/detailed-expenses': 'report.detailed_expenses', '/reports/tax': 'report.tax',
+    '/reports/debit-credit': 'report.debit_credit', '/reports/debit-credit-statement': 'report.debit_credit',
+    '/reports/sales-invoices': 'report.sales_invoices', '/reports/unpaid-invoices': 'report.receivables',
+    '/reports/appointments': 'report.appointments', '/reports/staff-performance': 'report.staff_performance',
+    '/reports/staff-salary': 'report.staff_salary', '/reports/staff-commission': 'report.staff_commission',
+    '/reports/attendance': 'report.attendance_overtime', '/reports/attendance-overtime': 'report.attendance_overtime',
+    '/reports/tips-statement': 'report.tips_statement', '/reports/inventory-movement': 'report.inventory_movement',
+  };
+  if (reportRouteKeys[normalized]) return reportRouteKeys[normalized];
+  if (normalized === '/reports/unpaid-invoices') return 'report.receivables';
+  if (normalized === '/reports/sales-invoices') return 'report.sales_invoices';
+  if (normalized === '/reports/debit-credit' || normalized === '/reports/debit-credit-statement') return 'report.debit_credit';
   const entry = canonicalEntries.find((item) => [item.route, ...(item.aliases || []), ...(item.apiRoutes || [])].some((route) => route && (normalized === route || normalized.startsWith(`${route}/`))));
   return entry?.key || null;
 };
