@@ -33,6 +33,7 @@ import {
   FileText,
   CheckCircle2,
   BookOpen,
+  Lock,
   Wallet,
   Sparkles,
   UserCheck,
@@ -63,7 +64,7 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
   onOpenPOS,
   onRefreshList,
 }) => {
-  const { user, tenant, allBranches } = useAuth();
+  const { user, tenant, allBranches, hasFeature } = useAuth();
   const { navigate } = useRouter();
 
   const [selectedBookingForView, setSelectedBookingForView] = useState<Booking | null>(null);
@@ -71,6 +72,7 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
   const [reversalError, setReversalError] = useState('');
   const [reversing, setReversing] = useState(false);
   const reversalBusy = React.useRef(false);
+  const canKhata = hasFeature('capability.client_khata');
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState('');
   const [details, setDetails] = useState<{
@@ -391,7 +393,7 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
             <div className="flex items-center gap-1 border-b border-slate-200 text-xs font-semibold overflow-x-auto scrollbar-none w-full min-w-0">
               <button
                 type="button"
-                onClick={() => setActiveTab('ledger')}
+                onClick={() => { if (canKhata) setActiveTab('ledger'); }}
                 className={`pb-2.5 px-3 border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap ${
                   activeTab === 'ledger'
                     ? 'border-[#9D2558] text-[#9D2558]'
@@ -399,6 +401,7 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
+                {!canKhata && <Lock className="w-3.5 h-3.5 text-slate-400" />}
                 Client Ledger / Khata ({consolidatedRows.length})
               </button>
 
@@ -458,7 +461,14 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
             {/* Tab Contents */}
             <div className="min-h-[240px]">
               {/* Tab 0: Client Ledger (Consolidated Khata Statement) */}
-              {activeTab === 'ledger' && (
+              {activeTab === 'ledger' && !canKhata && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-8 text-center text-slate-500">
+                  <Lock className="mx-auto mb-3 h-5 w-5" />
+                  <p className="font-semibold text-slate-700">Client Khata is not included in the current plan</p>
+                  <p className="mt-1 text-xs">Contact your administrator to request access.</p>
+                </div>
+              )}
+              {activeTab === 'ledger' && canKhata && (
                 <div className="space-y-3">
                   {/* Ledger Summary Cards Bar */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">

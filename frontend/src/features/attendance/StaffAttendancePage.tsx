@@ -32,6 +32,7 @@ import {
   HelpCircle,
   Loader2,
   ChevronDown,
+  Lock,
   Sliders,
   Sparkles,
 } from 'lucide-react';
@@ -42,6 +43,7 @@ import {
   evaluateEarlyExit,
 } from '../../lib/attendanceCalculations';
 import { AccessDeniedView } from '../scaffold/AccessDeniedView';
+import { LockedFeaturePage } from '../scaffold/LockedFeaturePage';
 import { toast } from '../../context/ToastContext';
 import {
   LuxurySelect,
@@ -90,12 +92,15 @@ interface EditableAttendanceRow {
 }
 
 export const StaffAttendancePage: React.FC = () => {
-  const { user, activeBranchId, allBranches, demoDate } = useAuth();
+  const { user, activeBranchId, allBranches, demoDate, hasFeature } = useAuth();
   const { navigate } = useRouter();
 
   // Role guard: Super Admin and Admin only
   if (!user || (user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN')) {
     return <AccessDeniedView attemptedPath="/operations/attendance" />;
+  }
+  if (!hasFeature('page.attendance.punches')) {
+    return <LockedFeaturePage featureName="Staff Attendance" />;
   }
 
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
