@@ -2,10 +2,27 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { basePrisma as prisma } from '../../config/prisma.js';
 import { env } from '../../config/env.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const VERSION = '2026-12-11.v1';
 const subscriptionToTenant = (status) => ['SUSPENDED', 'EXPIRED', 'CANCELLED'].includes(status) ? 'SUSPENDED' : status === 'ACTIVE' ? 'ACTIVE' : 'TRIAL';
 const jsonHash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const pageRegistry = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), '..', '..', 'page-entitlement-registry.json'), 'utf8'));
+const PAGE_KEYS = new Set((pageRegistry.entries || []).map((entry) => entry.key));
+
+function pageContract(payload) {
+  const mode = payload.entitlementMode || 'LEGACY_MODULES';
+  if (!['LEGACY_MODULES', 'PAGE_LEVEL'].includes(mode)) throw Object.assign(new Error('Invalid entitlement mode'), { statusCode: 400 });
+  const keys = payload.pageEntitlementKeys;
+  if (mode === 'PAGE_LEVEL' && !Array.isArray(keys)) throw Object.assign(new Error('Page-level payload requires pageEntitlementKeys'), { statusCode: 400 });
+  if (keys !== undefined) {
+    if (!Array.isArray(keys) || new Set(keys).size !== keys.length || keys.some((key) => !PAGE_KEYS.has(key))) {
+      throw Object.assign(new Error('Invalid page entitlement keys'), { statusCode: 400 });
+    }
+  }
+  return { mode, keys: Array.isArray(keys) ? keys : [] };
+}
 
 function validateEnvelope(body) {
   if (!body || body.contractVersion !== VERSION || !body.eventId || !body.idempotencyKey || !body.aggregateId || !body.eventType || !body.occurredAt || !body.payload) {
@@ -16,6 +33,7 @@ function validateEnvelope(body) {
 
 const applyProvisioning = async (tx, envelope) => {
   const p = envelope.payload;
+  const contract = pageContract(p);
   const status = p.subscriptionStatus === 'PENDING' ? 'TRIALING' : (p.subscriptionStatus || 'TRIALING');
   let tenant = await tx.tenant.findUnique({ where: { platformTenantId: p.platformTenantId || envelope.aggregateId } });
   if (!tenant) {
@@ -46,8 +64,8 @@ const applyProvisioning = async (tx, envelope) => {
   const quotas = p.quotas || {};
   const entitlement = await tx.tenantEntitlement.upsert({
     where: { tenantId: tenant.id },
-    create: { tenantId: tenant.id, planCode: p.planCode || 'STARTER', planName: p.planCode || null, subscriptionStatus: status, maxBranches: quotas.maxBranches || 1, maxUsers: quotas.maxUsers || 5, maxStaff: quotas.maxStaff || 10, enabledFeatures: p.allowedModules || {}, subscriptionStartsAt: p.periodStart ? new Date(p.periodStart) : null, subscriptionEndsAt: p.periodEnd ? new Date(p.periodEnd) : null, platformSubscriptionId: p.subscriptionId || null, syncVersion: 1, lastSyncedAt: new Date() },
-    update: { planCode: p.planCode || undefined, subscriptionStatus: status, maxBranches: quotas.maxBranches || undefined, maxUsers: quotas.maxUsers || undefined, maxStaff: quotas.maxStaff || undefined, enabledFeatures: p.allowedModules || undefined, subscriptionStartsAt: p.periodStart ? new Date(p.periodStart) : undefined, subscriptionEndsAt: p.periodEnd ? new Date(p.periodEnd) : undefined, platformSubscriptionId: p.subscriptionId || undefined, syncVersion: { increment: 1 }, lastSyncedAt: new Date() },
+    create: { tenantId: tenant.id, planCode: p.planCode || 'STARTER', planName: p.planCode || null, subscriptionStatus: status, maxBranches: quotas.maxBranches || 1, maxUsers: quotas.maxUsers || 5, maxStaff: quotas.maxStaff || 10, enabledFeatures: p.allowedModules || {}, entitlementMode: contract.mode, registryVersion: p.registryVersion || 0, pageEntitlementKeys: contract.keys, sourcePlanVersionId: p.planVersionId || null, subscriptionStartsAt: p.periodStart ? new Date(p.periodStart) : null, subscriptionEndsAt: p.periodEnd ? new Date(p.periodEnd) : null, platformSubscriptionId: p.subscriptionId || null, syncVersion: p.syncVersion || 1, lastSyncedAt: new Date() },
+    update: { planCode: p.planCode || undefined, subscriptionStatus: status, maxBranches: quotas.maxBranches || undefined, maxUsers: quotas.maxUsers || undefined, maxStaff: quotas.maxStaff || undefined, enabledFeatures: p.allowedModules || undefined, entitlementMode: contract.mode, registryVersion: p.registryVersion || undefined, pageEntitlementKeys: contract.keys, sourcePlanVersionId: p.planVersionId || undefined, subscriptionStartsAt: p.periodStart ? new Date(p.periodStart) : undefined, subscriptionEndsAt: p.periodEnd ? new Date(p.periodEnd) : undefined, platformSubscriptionId: p.subscriptionId || undefined, syncVersion: p.syncVersion || { increment: 1 }, lastSyncedAt: new Date() },
   });
   await tx.tenant.update({ where: { id: tenant.id }, data: { status: subscriptionToTenant(status), isActive: !['SUSPENDED', 'EXPIRED', 'CANCELLED'].includes(status), suspendedAt: ['SUSPENDED', 'EXPIRED'].includes(status) ? new Date() : null } });
   return { accepted: true, externalTenantId: tenant.id, externalDefaultBranchId: branch.id, externalOwnerUserId: owner?.id, syncVersion: entitlement.syncVersion };
@@ -55,12 +73,15 @@ const applyProvisioning = async (tx, envelope) => {
 
 const applyLifecycle = async (tx, envelope) => {
   const p = envelope.payload;
+  const contract = pageContract(p);
   const tenant = await tx.tenant.findUnique({ where: { platformTenantId: p.platformTenantId || envelope.aggregateId } });
   if (!tenant) { const error = new Error('Tenant mapping not found'); error.statusCode = 404; throw error; }
   const ent = await tx.tenantEntitlement.findUnique({ where: { tenantId: tenant.id } });
   const rawStatus = p.subscriptionStatus || p.effectiveSubscriptionStatus || p.status || ent?.subscriptionStatus;
   const status = rawStatus === 'PENDING' ? 'TRIALING' : rawStatus === 'GRACE' ? 'GRACE_PERIOD' : rawStatus;
-  const updated = await tx.tenantEntitlement.update({ where: { tenantId: tenant.id }, data: { subscriptionStatus: status, ...(p.planCode ? { planCode: p.planCode } : {}), ...(p.allowedModules ? { enabledFeatures: p.allowedModules } : {}), ...(p.quotas?.maxBranches ? { maxBranches: p.quotas.maxBranches } : {}), ...(p.quotas?.maxUsers ? { maxUsers: p.quotas.maxUsers } : {}), ...(p.quotas?.maxStaff ? { maxStaff: p.quotas.maxStaff } : {}), syncVersion: { increment: 1 }, lastSyncedAt: new Date() } });
+  const incomingVersion = Number(p.syncVersion || 0);
+  if (incomingVersion && incomingVersion <= ent.syncVersion) return { accepted: true, externalTenantId: tenant.id, syncVersion: ent.syncVersion, stale: true };
+  const updated = await tx.tenantEntitlement.update({ where: { tenantId: tenant.id }, data: { subscriptionStatus: status, ...(p.planCode ? { planCode: p.planCode } : {}), ...(p.allowedModules ? { enabledFeatures: p.allowedModules } : {}), entitlementMode: contract.mode, registryVersion: p.registryVersion || undefined, pageEntitlementKeys: contract.keys, sourcePlanVersionId: p.planVersionId || undefined, ...(p.quotas?.maxBranches ? { maxBranches: p.quotas.maxBranches } : {}), ...(p.quotas?.maxUsers ? { maxUsers: p.quotas.maxUsers } : {}), ...(p.quotas?.maxStaff ? { maxStaff: p.quotas.maxStaff } : {}), syncVersion: incomingVersion || { increment: 1 }, lastSyncedAt: new Date() } });
   await tx.tenant.update({ where: { id: tenant.id }, data: { status: subscriptionToTenant(status), isActive: !['SUSPENDED', 'EXPIRED', 'CANCELLED'].includes(status), suspendedAt: ['SUSPENDED', 'EXPIRED'].includes(status) ? new Date() : null } });
   return { accepted: true, externalTenantId: tenant.id, syncVersion: Math.max(updated.syncVersion, ent?.syncVersion || 0) };
 };

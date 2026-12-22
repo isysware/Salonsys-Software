@@ -9,7 +9,7 @@ import { AppError } from '../lib/AppError.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { runWithTenantContext, runWithoutTenantScope } from '../lib/tenantContext.js';
 import { sessionBlockReason, resolveRequestedTenant } from '../modules/auth/auth.service.js';
-import { assertFeatureEnabled, assertEntitlementPresent, assertSubscriptionMutationAllowed } from '../lib/entitlement.js';
+import { assertFeatureEnabled, assertEntitlementPresent, assertSubscriptionMutationAllowed, assertRouteEntitled } from '../lib/entitlement.js';
 import { featureForPath } from '../lib/featureRegistry.js';
 
 export const authenticate = asyncHandler(async (req, _res, next) => {
@@ -41,7 +41,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
             slug: true,
             status: true,
             isActive: true,
-            entitlement: { select: { subscriptionStatus: true, enabledFeatures: true } },
+            entitlement: { select: { subscriptionStatus: true, enabledFeatures: true, entitlementMode: true, registryVersion: true, pageEntitlementKeys: true, syncVersion: true, sourcePlanVersionId: true } },
           },
         },
         branch: { select: { tenantId: true, name: true, isActive: true } },
@@ -59,7 +59,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
   assertEntitlementPresent(user.tenant?.entitlement);
   const mapping = featureForPath(`${req.baseUrl || ''}${req.path || ''}`);
   if (mapping.unknown) throw new AppError(403, 'FEATURE_MAPPING_MISSING', 'This operational route is not mapped to an active plan feature.');
-  if (!mapping.exempt) assertFeatureEnabled(user.tenant?.entitlement, mapping.key);
+  if (!mapping.exempt) assertRouteEntitled(user.tenant?.entitlement, `${req.baseUrl || ''}${req.path || ''}`, mapping.key);
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) assertSubscriptionMutationAllowed(user.tenant?.entitlement);
   const hostContext = await runWithoutTenantScope(() => resolveRequestedTenant({ host: req.headers.host }));
   if (hostContext.requested && hostContext.tenant?.id !== user.tenantId) throw new AppError(403, 'TENANT_FORBIDDEN', 'Invalid salon session context.');

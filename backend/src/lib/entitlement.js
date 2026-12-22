@@ -1,7 +1,36 @@
 import { forbidden } from './AppError.js';
 import { isImplementedFeatureKey, isKnownFeatureKey } from './featureRegistry.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const BLOCKED_STATUSES = new Set(['SUSPENDED', 'EXPIRED', 'CANCELLED']);
+const canonicalRegistry = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), '..', '..', 'page-entitlement-registry.json'), 'utf8'));
+const canonicalEntries = canonicalRegistry.entries || [];
+const legacyExpansion = canonicalRegistry.legacyFeatureExpansion || {};
+
+const pageKeyForPath = (pathname) => {
+  const normalized = `/${String(pathname || '').replace(/^\/+/, '').toLowerCase()}`;
+  const entry = canonicalEntries.find((item) => [item.route, ...(item.aliases || []), ...(item.apiRoutes || [])].some((route) => route && (normalized === route || normalized.startsWith(`${route}/`))));
+  return entry?.key || null;
+};
+
+export const effectivePageKeys = (entitlement) => {
+  if (!entitlement || entitlement.entitlementMode !== 'PAGE_LEVEL') {
+    const modules = Array.isArray(entitlement?.enabledFeatures) ? entitlement.enabledFeatures : Object.keys(entitlement?.enabledFeatures || {}).filter((key) => entitlement.enabledFeatures[key] === true);
+    return new Set([...(canonicalRegistry.universalPageKeys || []), ...modules.flatMap((feature) => legacyExpansion[feature] || [])]);
+  }
+  return new Set([...(canonicalRegistry.universalPageKeys || []), ...(Array.isArray(entitlement.pageEntitlementKeys) ? entitlement.pageEntitlementKeys : [])]);
+};
+
+export const assertRouteEntitled = (entitlement, pathname, legacyKey) => {
+  assertEntitlementPresent(entitlement);
+  const pageKey = pageKeyForPath(pathname);
+  if (entitlement.entitlementMode === 'PAGE_LEVEL') {
+    if (!pageKey || !effectivePageKeys(entitlement).has(pageKey)) throw forbidden('MODULE_NOT_ENTITLED', 'This page is not included in the salon plan.');
+    return;
+  }
+  assertFeatureEnabled(entitlement, legacyKey);
+};
 export const assertSubscriptionMutationAllowed = (entitlement) => {
   assertEntitlementPresent(entitlement);
   if (BLOCKED_STATUSES.has(entitlement.subscriptionStatus)) {
@@ -38,6 +67,10 @@ export const assertFeatureEnabled = (entitlement, featureKey) => {
     ? features.includes(featureKey)
     : Object.prototype.hasOwnProperty.call(features, featureKey) && features[featureKey] === true;
   if (!enabled) throw forbidden('MODULE_NOT_ENTITLED', `The ${featureKey} module is not included in this salon plan.`);
+  if (entitlement.entitlementMode === 'PAGE_LEVEL') {
+    const pageKey = featureKey.startsWith('page.') || featureKey.startsWith('report.') || featureKey.startsWith('capability.') ? featureKey : null;
+    if (pageKey && !effectivePageKeys(entitlement).has(pageKey)) throw forbidden('MODULE_NOT_ENTITLED', `The ${featureKey} capability is not included in this salon plan.`);
+  }
 };
 export const assertQuotaAvailable = (count, limit, code, label) => {
   if (!Number.isFinite(limit) || limit < 0) throw forbidden('ENTITLEMENT_QUOTA_UNAVAILABLE', `${label} quota is unavailable for this salon plan.`);

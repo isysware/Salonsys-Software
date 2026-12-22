@@ -454,6 +454,10 @@ model TenantEntitlement {
   maxUsers               Int                @default(5)
   maxStaff               Int                @default(10)
   enabledFeatures        Json               @default("{}")
+  entitlementMode        String             @default("LEGACY_MODULES")
+  registryVersion        Int                @default(0)
+  pageEntitlementKeys    Json               @default("[]")
+  sourcePlanVersionId    String?
   trialEndsAt            DateTime?
   subscriptionStartsAt   DateTime?
   subscriptionEndsAt     DateTime?
@@ -2672,4 +2676,3 @@ model BookingHistory {
 
   @@index([bookingId, createdAt])
 }
-
