@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
-  const { user, demoDate } = useAuth();
+  const { user, demoDate, hasFeature } = useAuth();
   const { navigate } = useRouter();
 
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -146,7 +146,8 @@ export const AdminDashboard: React.FC = () => {
         staffList={data.staffList}
         revenueTrend={data.revenueTrend}
         categoryBreakdown={data.categoryBreakdown}
-        onNavigateAppointments={() => navigate('/operations/appointments')}
+        showAppointments={hasFeature('appointments')}
+        onNavigateAppointments={hasFeature('appointments') ? () => navigate('/operations/appointments') : undefined}
         onNavigateBookings={() => navigate('/operations/bookings')}
         onNavigateInvoices={() => navigate('/reports/sales-invoices')}
         onNavigateAccounts={() => navigate('/reports/debit-credit')}

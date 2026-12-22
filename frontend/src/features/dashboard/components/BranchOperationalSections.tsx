@@ -32,6 +32,7 @@ interface BranchOperationalSectionsProps {
   categoryBreakdown?: Array<{ type: string; count: number; revenue: number }>;
   onNavigateAppointments?: () => void;
   onNavigateBookings?: () => void;
+  showAppointments?: boolean;
   onNavigateInvoices?: () => void;
   onNavigateAccounts?: () => void;
   onNavigateSettlement?: () => void;
@@ -51,6 +52,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
   onNavigateInvoices,
   onNavigateAccounts,
   onNavigateSettlement,
+  showAppointments = true,
 }) => {
   // Day Schedule filter staff
   const [selectedStaffId, setSelectedStaffId] = useState<string>('ALL');
@@ -83,6 +85,8 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
     const endDate = fiveDays[fiveDays.length - 1].dateStr;
     const effectiveBranchId = branchId && branchId !== 'ALL' ? branchId : undefined;
 
+    if (!showAppointments) return () => { active = false; };
+
     salonService
       .getAppointments(effectiveBranchId || 'ALL', { startDate, endDate })
       .catch(() => todayAppointments || [])
@@ -100,7 +104,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
     return () => {
       active = false;
     };
-  }, [branchId, fiveDays, todayAppointments]);
+  }, [branchId, fiveDays, todayAppointments, showAppointments]);
 
   const displayedAppointments = useMemo(() => {
     return allAppointments.filter((a) => a.date?.split('T')[0] === selectedDay.dateStr);
@@ -174,6 +178,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
           </div>
         </div>
 
+        {showAppointments && <>
         {/* Card 2: Total Appointments (Rose Plum Gradient) */}
         <div className="relative overflow-hidden rounded-[24px] p-5 bg-gradient-to-br from-[#B3396D] via-[#9B2A5A] to-[#801D48] text-white border border-white/20 shadow-sm transition-all duration-300 hover:shadow-md group">
           {/* Stylized Calendar / Appointments Schedule Watermark */}
@@ -210,6 +215,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
           </div>
         </div>
 
+        </>}
         {/* Card 3: Total Services (Rich Burgundy Velvet Gradient) */}
         <div className="relative overflow-hidden rounded-[24px] p-5 bg-gradient-to-br from-[#7E1A47] via-[#6B133A] to-[#550C2C] text-white border border-white/20 shadow-sm transition-all duration-300 hover:shadow-md group">
           {/* Stylized Salon Scissors Watermark */}
@@ -281,6 +287,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
         </div>
       </div>
 
+      {showAppointments && <>
       {/* ── 2. MIDDLE ROW: DAY SCHEDULE TIMELINE (8 COLS) + BOOKINGS/APPOINTMENTS (4 COLS) (MATCHING SCREENSHOT 2) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Day Schedule Timeline Matrix (8 cols) */}
@@ -485,6 +492,7 @@ export const BranchOperationalSections: React.FC<BranchOperationalSectionsProps>
         </div>
       </div>
 
+      </>}
       {/* ── 3. BOTTOM SECTION: FINANCIAL CUSTODY & DRAWER TILLS (SOLID CLEAN WHITE KPI CARDS) ── */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-1">
         {/* Physical Cash Drawer */}

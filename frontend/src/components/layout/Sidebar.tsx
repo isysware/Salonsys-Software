@@ -81,14 +81,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return !f || hasFeature(f);
     };
     const visibleItems = group.items
-      .filter((item) => item.allowedRoles.includes(user.role) && isEnabled(item.href))
+      .filter((item) => item.allowedRoles.includes(user.role))
       .map((item) => ({
         ...item,
         children: item.children
           ? item.children.filter((child) => child.allowedRoles.includes(user.role) && isEnabled(child.href))
           : undefined,
       }))
-      .filter((item) => !item.children || item.children.length > 0);
+      // A parent is a navigation container, not an entitlement by itself. Keep it
+      // when at least one authorized child is enabled (for example bookings,
+      // clients, or services while appointments is disabled).
+      .filter((item) => item.children ? item.children.length > 0 : isEnabled(item.href))
+      ;
     if (visibleItems.length === 0) return null;
     return { ...group, items: visibleItems };
   }).filter(Boolean);
