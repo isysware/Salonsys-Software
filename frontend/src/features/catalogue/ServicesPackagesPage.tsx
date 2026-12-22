@@ -82,6 +82,7 @@ import {
   Loader2,
   Upload,
   Download,
+  Lock,
 } from 'lucide-react';
 import { BulkUploadCatalogueModal } from './components/BulkUploadCatalogueModal';
 
@@ -91,7 +92,7 @@ const loadActionCatalogue = async (branchId: string) => {
 };
 
 export const ServicesPackagesPage: React.FC = () => {
-  const { user, activeBranchId, allBranches } = useAuth();
+  const { user, activeBranchId, allBranches, hasFeature } = useAuth();
 
   // Role guard: Only SUPER_ADMIN and ADMIN
   if (!user || (user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN')) {
@@ -107,6 +108,8 @@ export const ServicesPackagesPage: React.FC = () => {
 
   const [selectedBranchId, setSelectedBranchId] = useState<string>(initialBranchId);
   const [activeTab, setActiveTab] = useState<'SERVICES' | 'PACKAGES'>('SERVICES');
+  const canServices = hasFeature('page.services.catalogue');
+  const canPackages = hasFeature('page.packages.catalogue');
 
   // Data collections
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -898,7 +901,10 @@ export const ServicesPackagesPage: React.FC = () => {
       </div>
 
       {/* TABS NAVIGATION */}
-      <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as any)}>
+      <Tabs value={activeTab} onValueChange={(val) => {
+        const next = val as 'SERVICES' | 'PACKAGES';
+        if ((next === 'SERVICES' && canServices) || (next === 'PACKAGES' && canPackages)) setActiveTab(next);
+      }}>
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="overflow-x-auto max-w-full pb-1 xl:pb-0 scrollbar-none">
             <TabsList className="bg-[#FDF2F5] p-1 rounded-2xl border border-white/60 shadow-inner shrink-0">
@@ -906,14 +912,14 @@ export const ServicesPackagesPage: React.FC = () => {
                 value="SERVICES"
                 className="text-xs gap-2 py-2 px-3 sm:px-4 rounded-xl font-bold whitespace-nowrap data-[state=active]:bg-white data-[state=active]:text-[#B82E69] data-[state=active]:shadow-xs text-[#78616C]"
               >
-                <Scissors className="w-3.5 h-3.5 text-[#B82E69]" />
+                {canServices ? <Scissors className="w-3.5 h-3.5 text-[#B82E69]" /> : <Lock className="w-3.5 h-3.5 text-slate-400" />}
                 Standalone Services ({services.length})
               </TabsTrigger>
               <TabsTrigger
                 value="PACKAGES"
                 className="text-xs gap-2 py-2 px-3 sm:px-4 rounded-xl font-bold whitespace-nowrap data-[state=active]:bg-white data-[state=active]:text-[#B82E69] data-[state=active]:shadow-xs text-[#78616C]"
               >
-                <Package className="w-3.5 h-3.5 text-[#B82E69]" />
+                {canPackages ? <Package className="w-3.5 h-3.5 text-[#B82E69]" /> : <Lock className="w-3.5 h-3.5 text-slate-400" />}
                 Bundled Packages ({packages.length})
               </TabsTrigger>
             </TabsList>
@@ -1031,7 +1037,14 @@ export const ServicesPackagesPage: React.FC = () => {
         </div>
 
         {/* --- TAB 1: STANDALONE SERVICES --- */}
-        {activeTab === 'SERVICES' && (
+        {activeTab === 'SERVICES' && !canServices && (
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-8 text-center text-slate-500">
+            <Lock className="mx-auto mb-3 h-5 w-5" />
+            <p className="font-semibold text-slate-700">Services are not included in the current plan</p>
+            <p className="mt-1 text-xs">Contact your administrator to request access.</p>
+          </div>
+        )}
+        {activeTab === 'SERVICES' && canServices && (
           <div className="space-y-4 mt-4">
             {/* Filter Bar */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-[24px] border border-white/90 bg-white/75 shadow-[0_10px_35px_rgba(35,21,29,0.035),inset_0_1.5px_2px_rgba(255,255,255,1)]">
@@ -1186,7 +1199,14 @@ export const ServicesPackagesPage: React.FC = () => {
         )}
 
         {/* --- TAB 2: PACKAGES --- */}
-        {activeTab === 'PACKAGES' && (
+        {activeTab === 'PACKAGES' && !canPackages && (
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-8 text-center text-slate-500">
+            <Lock className="mx-auto mb-3 h-5 w-5" />
+            <p className="font-semibold text-slate-700">Packages are not included in the current plan</p>
+            <p className="mt-1 text-xs">Contact your administrator to request access.</p>
+          </div>
+        )}
+        {activeTab === 'PACKAGES' && canPackages && (
           <div className="space-y-4 mt-4">
             {/* Filter Bar */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-[24px] border border-white/90 bg-white/75 shadow-[0_10px_35px_rgba(35,21,29,0.035),inset_0_1.5px_2px_rgba(255,255,255,1)]">
