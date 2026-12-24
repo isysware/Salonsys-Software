@@ -158,11 +158,11 @@ export const AdminDashboard: React.FC = () => {
         staffList={data.staffList}
         revenueTrend={data.revenueTrend}
         categoryBreakdown={data.categoryBreakdown}
-        showAppointments={hasFeature('appointments')}
+        showAppointments={hasFeature('page.appointments.calendar')}
         showCash={hasFeature('page.cash.balance_sheet')}
         showAccounts={hasFeature('page.cash.payment_accounts')}
         showReceivables={hasFeature('capability.client_khata') || hasFeature('report.receivables')}
-        onNavigateAppointments={hasFeature('appointments') ? () => navigate('/operations/appointments') : undefined}
+        onNavigateAppointments={hasFeature('page.appointments.calendar') ? () => navigate('/operations/appointments') : undefined}
         onNavigateBookings={() => navigate('/operations/bookings')}
         onNavigateInvoices={() => navigate('/reports/sales-invoices')}
         onNavigateAccounts={() => navigate('/reports/debit-credit')}

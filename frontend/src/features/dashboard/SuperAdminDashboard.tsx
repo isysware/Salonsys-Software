@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 
 export const SuperAdminDashboard: React.FC = () => {
-  const { demoDate, allBranches } = useAuth();
+  const { demoDate, allBranches, hasFeature } = useAuth();
   const [activeBranchId, setDashboardBranch] = useState('ALL');
   const { navigate } = useRouter();
 
@@ -225,9 +225,10 @@ export const SuperAdminDashboard: React.FC = () => {
         totalServicesCount={data.totalServicesCount}
         totalAppointmentsCount={data.totalAppointmentsCount}
         staffList={data.staffList}
+        showAppointments={hasFeature('page.appointments.calendar')}
         revenueTrend={data.revenueTrend}
         categoryBreakdown={data.categoryBreakdown}
-        onNavigateAppointments={() => navigate('/operations/appointments')}
+        onNavigateAppointments={hasFeature('page.appointments.calendar') ? () => navigate('/operations/appointments') : undefined}
         onNavigateBookings={() => navigate('/operations/bookings')}
         onNavigateInvoices={() => navigate('/reports/sales-invoices')}
         onNavigateAccounts={() => navigate('/reports/debit-credit')}
