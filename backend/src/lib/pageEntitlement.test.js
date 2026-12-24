@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { assertRouteEntitled, effectivePageKeys, pageKeyForPath } from './entitlement.js';
 
 describe('page-level effective entitlement resolver', () => {
+  it('normalizes mounted API prefixes before resolving canonical report keys', () => {
+    expect(pageKeyForPath('/api/v1/reports/sales-invoices')).toBe('report.sales_invoices');
+    expect(pageKeyForPath('/v1/reports/sales-invoices')).toBe('report.sales_invoices');
+  });
   it('does not fall back to legacy modules for an explicit empty page selection', () => {
     const keys = effectivePageKeys({ entitlementMode: 'PAGE_LEVEL', enabledFeatures: ['pos', 'reports_basic'], pageEntitlementKeys: [] });
     expect(keys.has('page.dashboard')).toBe(true);

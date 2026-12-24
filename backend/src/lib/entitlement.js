@@ -9,7 +9,13 @@ const canonicalEntries = canonicalRegistry.entries || [];
 const legacyExpansion = canonicalRegistry.legacyFeatureExpansion || {};
 
 export const pageKeyForPath = (pathname) => {
-  const normalized = `/${String(pathname || '').replace(/^\/+/, '').toLowerCase()}`;
+  // Express middleware may provide the mounted API prefix in req.baseUrl
+  // (for example /api/v1/reports/sales-invoices). Entitlements are defined
+  // against canonical application routes, so remove transport prefixes first.
+  const normalized = `/${String(pathname || '')
+    .replace(/^\/(?:api\/v1|v1)(?=\/|$)/i, '')
+    .replace(/^\/+/, '')
+    .toLowerCase()}`;
   if (normalized === '/invoices/outstanding' || /\/invoices\/[^/]+\/payments(?:\/[^/]+)?$/.test(normalized)) return 'capability.client_khata';
   if (normalized === '/reports/operating-profit') return 'report.operating_profit';
   const reportRouteKeys = {

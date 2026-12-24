@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { NAVIGATION_GROUPS } from '../../config/navigation';
 import { getDefaultRouteForRole } from '../../lib/permissions';
-import { isUniversalUiRoute, routeEntitlementKey, routeFeatureKey } from '../../lib/tenant';
+import { getRouteAccessDecision } from '../../lib/tenant';
 import { NavIcon } from './NavIcon';
 import { Scissors, ChevronDown, Sparkles, LogOut, Lock } from 'lucide-react';
 
@@ -44,7 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   className = '',
   onNavigate,
 }) => {
-  const { user, tenant, entitlement, hasFeature, allBranches, activeBranchId, logout } = useAuth();
+  const { user, tenant, entitlement, allBranches, activeBranchId, logout } = useAuth();
   const { pathname, navigate } = useRouter();
   const [expandedMenus, setExpandedMenus] = React.useState<Record<string, boolean>>({});
 
@@ -76,11 +76,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Filter groups and children that the current user and tenant plan have permission to see
   const visibleGroups = NAVIGATION_GROUPS.map((group) => {
     if (!group.allowedRoles.includes(user.role)) return null;
-    const isEnabled = (href: string) => {
-      const f = routeFeatureKey(href);
-      const pageKey = entitlement?.entitlementMode === 'PAGE_LEVEL' ? routeEntitlementKey(href) : null;
-      return pageKey ? hasFeature(pageKey) : (f ? hasFeature(f) : isUniversalUiRoute(href));
-    };
     const visibleItems = group.items
       .filter((item) => item.allowedRoles.includes(user.role))
       .map((item) => ({
@@ -106,9 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const isLocked = (href: string) => {
-    const f = routeFeatureKey(href);
-    const pageKey = entitlement?.entitlementMode === 'PAGE_LEVEL' ? routeEntitlementKey(href) : null;
-    return !(pageKey ? hasFeature(pageKey) : (f ? hasFeature(f) : isUniversalUiRoute(href)));
+    return getRouteAccessDecision(href, entitlement, true).status === 'denied' || getRouteAccessDecision(href, entitlement, true).status === 'unresolved';
   };
 
   {/* ── 1. COLLAPSED VIEW: DOCKED FLOATING PILL DOCK (MATCHING IMAGE 1) ── */}

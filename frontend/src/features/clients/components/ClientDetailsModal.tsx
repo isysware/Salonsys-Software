@@ -68,7 +68,7 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
   const { navigate } = useRouter();
 
   const [selectedBookingForView, setSelectedBookingForView] = useState<Booking | null>(null);
-  const [activeTab, setActiveTab] = useState<'ledger' | 'invoices' | 'receipts' | 'dues' | 'appointments' | 'bookings'>('ledger');
+  const [activeTab, setActiveTab] = useState<'ledger' | 'invoices' | 'receipts' | 'dues' | 'appointments' | 'bookings'>('invoices');
   const [reversalError, setReversalError] = useState('');
   const [reversing, setReversing] = useState(false);
   const reversalBusy = React.useRef(false);
@@ -122,13 +122,15 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
   useEffect(() => {
     if (isOpen && clientId) {
       loadClientDetails();
-      setActiveTab('ledger');
+      // Client directory remains usable when the optional Khata capability is
+      // absent; only the Khata tab is locked, never the whole client profile.
+      setActiveTab(canKhata ? 'ledger' : 'invoices');
       setExpandedRowIds(new Set());
     } else {
       setDetails(null);
       setExpandedRowIds(new Set());
     }
-  }, [isOpen, clientId]);
+  }, [isOpen, clientId, canKhata]);
 
   const ledgerEntries = useMemo(() => details ? buildClientLedger(details) : [], [details]);
   const consolidatedRows = useMemo(() => details ? buildConsolidatedClientLedger(details) : [], [details]);

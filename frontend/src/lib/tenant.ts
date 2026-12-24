@@ -160,6 +160,13 @@ export function isTenantFeatureEnabled(
   if (entitlement.entitlementMode === 'PAGE_LEVEL' && (featureKey.startsWith('page.') || featureKey.startsWith('report.') || featureKey.startsWith('capability.'))) {
     return (entitlement.pageEntitlementKeys || []).includes(featureKey);
   }
+  // Legacy subscriptions are still consumed by page-level UI components. Resolve
+  // those canonical keys through the explicit compatibility map rather than
+  // making every page invent its own legacy fallback.
+  if (entitlement.entitlementMode !== 'PAGE_LEVEL' && (featureKey.startsWith('page.') || featureKey.startsWith('report.') || featureKey.startsWith('capability.'))) {
+    const legacyKey = PAGE_TO_LEGACY_MODULE[featureKey];
+    return Boolean(legacyKey && isTenantFeatureEnabled(entitlement, legacyKey));
+  }
   if (!entitlement.enabledFeatures || !FEATURE_KEYS.has(featureKey) || !IMPLEMENTED_FEATURE_KEYS.has(featureKey)) return false;
   if (Array.isArray(entitlement.enabledFeatures)) {
     return entitlement.enabledFeatures.includes(featureKey);
@@ -195,11 +202,69 @@ const PAGE_ROUTE_KEYS: Record<string, string> = {
   '/reports/staff-salary': 'report.staff_salary', '/reports/staff-commission': 'report.staff_commission',
   '/reports/attendance': 'report.attendance_overtime', '/reports/tips-statement': 'report.tips_statement',
   '/reports/inventory-movement': 'report.inventory_movement',
+  '/invoices/sales': 'report.sales_invoices', '/invoices/unpaid': 'report.receivables',
+};
+
+// Explicit compatibility only: legacy module subscriptions never become page-level grants.
+const PAGE_TO_LEGACY_MODULE: Record<string, string> = {
+  'page.pos.billing': 'pos', 'page.services.catalogue': 'services', 'page.clients.directory': 'clients',
+  'page.packages.catalogue': 'packages', 'capability.client_khata': 'client_khata',
+  'page.appointments.calendar': 'appointments', 'page.bookings': 'bookings',
+  'page.staff.directory': 'attendance', 'page.attendance.punches': 'attendance',
+  'page.attendance.leaves': 'attendance', 'page.attendance.overtime': 'attendance',
+  'page.payroll.generate': 'payroll', 'page.payroll.manage': 'payroll', 'page.payroll.allowances': 'payroll',
+  'page.payroll.loans': 'payroll', 'page.commission.manage': 'commission', 'page.expenses.manage': 'expenses',
+  'page.cash.balance_sheet': 'cash', 'page.cash.payment_accounts': 'cash', 'page.cash.settlement': 'cash', 'page.tips.manage': 'tips',
+  'page.ledger.general': 'reports_advanced', 'page.inventory.stock': 'inventory',
+  'page.inventory.purchases': 'inventory', 'page.vendors.directory': 'vendors',
+  'page.vendors.ledger': 'vendors', 'page.inventory.adjustments': 'inventory',
+  'report.income_expense': 'reports_basic', 'report.sales_invoices': 'reports_basic',
+  'report.receivables': 'reports_basic', 'report.tax': 'reports_basic',
+  'report.operating_profit': 'reports_advanced', 'report.detailed_income': 'reports_advanced',
+  'report.detailed_expenses': 'expenses', 'report.debit_credit': 'reports_advanced',
+  'report.appointments': 'appointments', 'report.staff_performance': 'reports_advanced',
+  'report.staff_salary': 'reports_advanced', 'report.staff_commission': 'reports_advanced',
+  'report.attendance_overtime': 'reports_advanced', 'report.tips_statement': 'reports_advanced',
+  'report.inventory_movement': 'inventory',
 };
 
 export function routeEntitlementKey(pathname: string): string | null {
   const path = pathname.toLowerCase().split('?')[0];
   return PAGE_ROUTE_KEYS[path] || null;
+}
+
+export type RouteAccessStatus = 'allowed' | 'denied' | 'unresolved' | 'universal';
+export interface RouteAccessDecision {
+  status: RouteAccessStatus;
+  canonicalKey: string | null;
+  legacyKey: string | null;
+  label: string;
+}
+
+const humanize = (key: string | null) => key
+  ? key.replace(/^(page|report)\./, '').replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  : 'This feature';
+
+/** The single frontend route decision used by router and navigation. */
+export function getRouteAccessDecision(
+  pathname: string,
+  entitlement: TenantEntitlementSummary | null | undefined,
+  roleAllowed: boolean
+): RouteAccessDecision {
+  const canonicalKey = routeEntitlementKey(pathname);
+  if (isUniversalUiRoute(pathname) && !canonicalKey) return { status: roleAllowed ? 'universal' : 'denied', canonicalKey: null, legacyKey: null, label: 'Workspace' };
+  if (!roleAllowed) return { status: 'denied', canonicalKey, legacyKey: null, label: humanize(canonicalKey) };
+  if (!entitlement) return { status: 'unresolved', canonicalKey, legacyKey: null, label: humanize(canonicalKey) };
+  if (canonicalKey) {
+    if (entitlement.entitlementMode === 'PAGE_LEVEL') {
+      return { status: isTenantFeatureEnabled(entitlement, canonicalKey) ? 'allowed' : 'denied', canonicalKey, legacyKey: null, label: humanize(canonicalKey) };
+    }
+    const legacyKey = PAGE_TO_LEGACY_MODULE[canonicalKey] || null;
+    return { status: legacyKey && isTenantFeatureEnabled(entitlement, legacyKey) ? 'allowed' : 'denied', canonicalKey, legacyKey, label: humanize(canonicalKey) };
+  }
+  const legacyKey = routeFeatureKey(pathname);
+  if (!legacyKey) return { status: 'denied', canonicalKey: null, legacyKey: null, label: 'This feature' };
+  return { status: isTenantFeatureEnabled(entitlement, legacyKey) ? 'allowed' : 'denied', canonicalKey: null, legacyKey, label: humanize(legacyKey) };
 }
 
 /** Maps a route pathname to the canonical feature registry key. */

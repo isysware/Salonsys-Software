@@ -101,7 +101,7 @@ import {
 } from 'lucide-react';
 
 export const POSBillingPage: React.FC = () => {
-  const { user, activeBranchId, allBranches, demoDate } = useAuth();
+  const { user, activeBranchId, allBranches, demoDate, hasFeature } = useAuth();
   const { currentRoute, navigate } = useRouter();
   const bookingRouteId = new URLSearchParams(currentRoute.split('?')[1] || '').get('bookingId');
 
@@ -111,6 +111,10 @@ export const POSBillingPage: React.FC = () => {
   }
 
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
+  const canServices = hasFeature('page.services.catalogue');
+  const canPackages = hasFeature('page.packages.catalogue');
+  const canInventory = hasFeature('page.inventory.stock');
+  const canCash = hasFeature('page.cash.payment_accounts');
 
   // Branch Scope
   const currentSelectedBranchId = isSuperAdmin
@@ -251,15 +255,17 @@ export const POSBillingPage: React.FC = () => {
     const revision = ++branchLoadRevision.current;
     setIsLoading(true);
     try {
+      // POS must keep allowed catalogue data when an optional module is locked.
+      const safe = <T,>(request: Promise<T>, fallback: T) => request.catch(() => fallback);
       const [branchList, srvList, pkgList, stfList, accList, prodList, batchList, ruleList] = await Promise.all([
-        salonService.getBranches(),
-        salonService.getServices(bId),
-        salonService.getPackages(bId),
-        salonService.getStaffMembers(user, bId),
-        salonService.getPaymentAccounts(bId),
-        salonService.getInventoryItems(bId, user),
-        salonService.getInventoryBatches(bId, undefined, user),
-        salonService.getTaxRules(bId),
+        safe(salonService.getBranches(), []),
+        canServices ? safe(salonService.getServices(bId), []) : Promise.resolve([]),
+        canPackages ? safe(salonService.getPackages(bId), []) : Promise.resolve([]),
+        safe(salonService.getStaffMembers(user, bId), []),
+        canCash ? safe(salonService.getPaymentAccounts(bId), []) : Promise.resolve([]),
+        canInventory ? safe(salonService.getInventoryItems(bId, user), []) : Promise.resolve([]),
+        canInventory ? safe(salonService.getInventoryBatches(bId, undefined, user), []) : Promise.resolve([]),
+        safe(salonService.getTaxRules(bId), []),
       ]);
 
       if (revision !== branchLoadRevision.current) return;
@@ -327,7 +333,7 @@ export const POSBillingPage: React.FC = () => {
       loadBranchData(selectedBranchId);
       refreshQueueCount(selectedBranchId);
     }
-  }, [selectedBranchId, demoDate]);
+  }, [selectedBranchId, demoDate, canServices, canPackages, canInventory, canCash, user]);
 
   // Booking handoff populates the same POS cart and payment dialog as an ordinary sale.
   useEffect(() => {

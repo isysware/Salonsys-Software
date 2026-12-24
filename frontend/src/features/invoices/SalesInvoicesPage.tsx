@@ -9,6 +9,8 @@ import {
   SalesInvoicesReportQuery,
 } from '@/types/salon';
 import { AccessDeniedView } from '@/features/scaffold/AccessDeniedView';
+import { LockedFeaturePage } from '@/features/scaffold/LockedFeaturePage';
+import { getRouteAccessDecision } from '@/lib/tenant';
 import { ReceiptModal } from '@/features/pos/ReceiptModal';
 import { printThermalReceipt } from '@/features/pos/receiptPdf';
 import {
@@ -73,7 +75,7 @@ const formatDateDisplay = (dateStr: string) => {
   }
 };
 
-export const SalesInvoicesPage: React.FC = () => {
+const SalesInvoicesPageContent: React.FC = () => {
   const { user, activeBranchId, allBranches, demoDate } = useAuth();
 
   // Role guard: Super Admin, Admin, and Accountant
@@ -932,6 +934,16 @@ export const SalesInvoicesPage: React.FC = () => {
       />
     </div>
   );
+};
+
+/** Gate before the report component mounts, preventing report and filter requests. */
+export const SalesInvoicesPage: React.FC = () => {
+  const { user, entitlement } = useAuth();
+  if (!user || user.role === 'STAFF') return <AccessDeniedView attemptedPath="/reports/sales-invoices" />;
+  if (getRouteAccessDecision('/reports/sales-invoices', entitlement, true).status !== 'allowed') {
+    return <LockedFeaturePage featureName="Sales Invoices Log" />;
+  }
+  return <SalesInvoicesPageContent />;
 };
 
 export default SalesInvoicesPage;

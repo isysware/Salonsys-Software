@@ -229,14 +229,16 @@ export const ServicesPackagesPage: React.FC = () => {
     setIsLoading(true);
     setErrorMessage(null);
     try {
+      // One locked optional module must not discard an allowed catalogue.
+      const safe = <T,>(request: Promise<T>, fallback: T) => request.catch(() => fallback);
       const [srvList, allSrv, pkgList, allPkg, catList, taxList, staffList] = await Promise.all([
-        salonService.getServices(selectedBranchId),
-        salonService.getServices('ALL'),
-        salonService.getPackages(selectedBranchId),
-        salonService.getPackages('ALL'),
-        salonService.getServiceCategories(selectedBranchId),
-        salonService.getTaxRules(selectedBranchId),
-        salonService.getStaffMembers(user, selectedBranchId),
+        canServices ? safe(salonService.getServices(selectedBranchId), []) : Promise.resolve([]),
+        canServices ? safe(salonService.getServices('ALL'), []) : Promise.resolve([]),
+        canPackages ? safe(salonService.getPackages(selectedBranchId), []) : Promise.resolve([]),
+        canPackages ? safe(salonService.getPackages('ALL'), []) : Promise.resolve([]),
+        canServices ? safe(salonService.getServiceCategories(selectedBranchId), []) : Promise.resolve([]),
+        safe(salonService.getTaxRules(selectedBranchId), []),
+        safe(salonService.getStaffMembers(user, selectedBranchId), []),
       ]);
       setServices(srvList);
       setAllServices(allSrv);
@@ -255,7 +257,7 @@ export const ServicesPackagesPage: React.FC = () => {
 
   useEffect(() => {
     loadBranchCatalogue();
-  }, [selectedBranchId]);
+  }, [selectedBranchId, canServices, canPackages, user]);
 
   // Keep branch in sync if activeBranchId changes for Super Admin or when branches load
   useEffect(() => {
