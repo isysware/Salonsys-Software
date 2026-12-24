@@ -56,7 +56,10 @@ const applyProvisioning = async (tx, envelope) => {
   if (!owner && p.owner?.email) {
     owner = await tx.user.create({ data: {
       tenantId: tenant.id, branchId: branch.id, name: p.owner.name || 'Salon Owner', email: p.owner.email,
-      role: 'ADMIN', title: 'Salon Owner', passwordHash: await bcrypt.hash(randomBytes(32).toString('base64url'), 12), plainPassword: null,
+      // The provisioned salon owner is the tenant-scoped operational
+      // super-admin. Operational authorization remains tenant-isolated, so
+      // this grants branch-management capability without platform-wide access.
+      role: 'SUPER_ADMIN', title: 'Salon Owner', passwordHash: await bcrypt.hash(randomBytes(32).toString('base64url'), 12), plainPassword: null,
     } });
   } else if (owner && (!owner.branchId || !owner.isActive)) {
     owner = await tx.user.update({ where: { id: owner.id }, data: { branchId: owner.branchId || branch.id, isActive: true } });
@@ -73,10 +76,17 @@ const applyProvisioning = async (tx, envelope) => {
 
 const applyLifecycle = async (tx, envelope) => {
   const p = envelope.payload;
-  const contract = pageContract(p);
   const tenant = await tx.tenant.findUnique({ where: { platformTenantId: p.platformTenantId || envelope.aggregateId } });
   if (!tenant) { const error = new Error('Tenant mapping not found'); error.statusCode = 404; throw error; }
   const ent = await tx.tenantEntitlement.findUnique({ where: { tenantId: tenant.id } });
+  // Lifecycle events may intentionally omit entitlement fields. Preserve the
+  // last accepted contract instead of silently downgrading PAGE_LEVEL tenants
+  // to LEGACY_MODULES with an empty page-key set.
+  const contract = pageContract({
+    ...p,
+    entitlementMode: p.entitlementMode ?? ent?.entitlementMode,
+    pageEntitlementKeys: p.pageEntitlementKeys ?? ent?.pageEntitlementKeys,
+  });
   const rawStatus = p.subscriptionStatus || p.effectiveSubscriptionStatus || p.status || ent?.subscriptionStatus;
   const status = rawStatus === 'PENDING' ? 'TRIALING' : rawStatus === 'GRACE' ? 'GRACE_PERIOD' : rawStatus;
   const incomingVersion = Number(p.syncVersion || 0);

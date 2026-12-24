@@ -345,7 +345,9 @@ export const createOwnerActivationToken = async ({ userId, tenantId }) => {
   return runWithoutTenantScope(async () => {
     const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true, isActive: true } });
     if (!tenant?.isActive) throw badRequest('TENANT_NOT_FOUND', 'Active salon tenant was not found.');
-    const user = await prisma.user.findFirst({ where: { id: userId, tenantId: tenant.id, role: 'ADMIN', isActive: true } });
+    const user = await prisma.user.findFirst({
+      where: { id: userId, tenantId: tenant.id, role: { in: ['ADMIN', 'SUPER_ADMIN'] }, isActive: true },
+    });
     if (!user) throw badRequest('OWNER_NOT_FOUND', 'Active salon owner was not found for this tenant.');
     const token = crypto.randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
