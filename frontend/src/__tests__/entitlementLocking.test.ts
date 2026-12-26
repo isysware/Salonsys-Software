@@ -17,3 +17,26 @@ test('legacy access uses enabled features without opening page-level keys', () =
   assert.equal(isTenantFeatureEnabled(entitlement, 'page.services.catalogue'), true);
   assert.equal(isTenantFeatureEnabled(entitlement, 'page.clients.directory'), false);
 });
+
+test('QA custom PAGE_LEVEL selection grants only the eight canonical keys', () => {
+  const entitlement = {
+    planCode: 'QA_CUSTOM_PAGE_ACCESS_TEST',
+    subscriptionStatus: 'TRIALING' as const,
+    maxBranches: 1,
+    maxUsers: 5,
+    maxStaff: 10,
+    enabledFeatures: ['pos', 'services', 'clients', 'reports_basic'],
+    entitlementMode: 'PAGE_LEVEL' as const,
+    pageEntitlementKeys: [
+      'page.pos.billing', 'page.services.catalogue', 'page.clients.directory',
+      'capability.client_khata', 'page.staff.directory', 'page.attendance.punches',
+      'report.sales_invoices', 'report.tax',
+    ],
+  };
+  assert.equal(isTenantFeatureEnabled(entitlement, 'page.staff.directory'), true);
+  assert.equal(isTenantFeatureEnabled(entitlement, 'page.attendance.punches'), true);
+  assert.equal(isTenantFeatureEnabled(entitlement, 'report.sales_invoices'), true);
+  assert.equal(isTenantFeatureEnabled(entitlement, 'report.tax'), true);
+  assert.equal(isTenantFeatureEnabled(entitlement, 'report.income_expense'), false);
+  assert.equal(isTenantFeatureEnabled(entitlement, 'report.receivables'), false);
+});

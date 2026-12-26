@@ -4,6 +4,7 @@ import { useRouter } from '../../context/RouterContext';
 import { NAVIGATION_GROUPS } from '../../config/navigation';
 import { getDefaultRouteForRole } from '../../lib/permissions';
 import { getRouteAccessDecision } from '../../lib/tenant';
+import { toast } from '../../context/ToastContext';
 import { NavIcon } from './NavIcon';
 import { Scissors, ChevronDown, Sparkles, LogOut, Lock } from 'lucide-react';
 
@@ -93,15 +94,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return { ...group, items: visibleItems };
   }).filter(Boolean);
 
+  const isLocked = (href: string) => {
+    return getRouteAccessDecision(href, entitlement, true).status === 'denied' || getRouteAccessDecision(href, entitlement, true).status === 'unresolved';
+  };
+
   const handleItemClick = (href: string) => {
+    if (isLocked(href)) {
+      const decision = getRouteAccessDecision(href, entitlement, true);
+      toast.warning(`${decision.label} is locked on your current plan.`, 'Feature locked');
+      return;
+    }
     navigate(href);
     if (onNavigate) {
       onNavigate();
     }
-  };
-
-  const isLocked = (href: string) => {
-    return getRouteAccessDecision(href, entitlement, true).status === 'denied' || getRouteAccessDecision(href, entitlement, true).status === 'unresolved';
   };
 
   {/* ── 1. COLLAPSED VIEW: DOCKED FLOATING PILL DOCK (MATCHING IMAGE 1) ── */}
