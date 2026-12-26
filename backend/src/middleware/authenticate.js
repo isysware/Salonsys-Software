@@ -9,7 +9,7 @@ import { AppError } from '../lib/AppError.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { runWithTenantContext, runWithoutTenantScope } from '../lib/tenantContext.js';
 import { sessionBlockReason, resolveRequestedTenant } from '../modules/auth/auth.service.js';
-import { assertFeatureEnabled, assertEntitlementPresent, assertSubscriptionMutationAllowed, assertRouteEntitled } from '../lib/entitlement.js';
+import { assertFeatureEnabled, assertEntitlementPresent, assertSubscriptionMutationAllowed, assertRouteEntitled, effectivePageKeys } from '../lib/entitlement.js';
 import { featureForPath } from '../lib/featureRegistry.js';
 
 export const authenticate = asyncHandler(async (req, _res, next) => {
@@ -66,7 +66,15 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     const entitlementPath = req.method === 'GET' && `${req.baseUrl || ''}${req.path || ''}`.endsWith('/attendance-policy')
       ? '/operations/attendance'
       : `${req.baseUrl || ''}${req.path || ''}`;
-    assertRouteEntitled(user.tenant?.entitlement, entitlementPath, mapping.key);
+    const isCustodyStatement = req.method === 'GET' && `${req.baseUrl || ''}${req.path || ''}`.endsWith('/custody/statement');
+    if (isCustodyStatement && user.tenant?.entitlement?.entitlementMode === 'PAGE_LEVEL') {
+      const keys = effectivePageKeys(user.tenant.entitlement);
+      if (!keys.has('page.cash.balance_sheet') && !keys.has('page.cash.settlement')) {
+        assertRouteEntitled(user.tenant.entitlement, entitlementPath, mapping.key);
+      }
+    } else {
+      assertRouteEntitled(user.tenant?.entitlement, entitlementPath, mapping.key);
+    }
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) assertSubscriptionMutationAllowed(user.tenant?.entitlement);
   const hostContext = await runWithoutTenantScope(() => resolveRequestedTenant({ host: req.headers.host }));

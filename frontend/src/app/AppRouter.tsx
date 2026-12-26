@@ -154,7 +154,7 @@ export const AppRouter: React.FC = () => {
     if (pathname === '/pos' || pathname === '/operations/pos') {
       return <POSBillingPage />;
     }
-    if (pathname === '/reports/sales-invoices' || pathname === '/invoices/sales') {
+    if (pathname === '/reports/sales-invoices' || pathname === '/invoices/sales' || pathname === '/accounts/invoices') {
       return <SalesInvoicesPage />;
     }
     if (pathname === '/reports/detailed-income' || pathname === '/reports/income-drilldown') {

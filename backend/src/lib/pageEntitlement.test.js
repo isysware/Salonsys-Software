@@ -46,4 +46,9 @@ describe('page-level effective entitlement resolver', () => {
     ];
     for (const [route, key] of routes) expect(pageKeyForPath(route)).toBe(key);
   });
+
+  it('maps required expense category reads to the Expense page entitlement', () => {
+    expect(pageKeyForPath('/api/v1/expense-categories')).toBe('page.expenses.manage');
+    expect(pageKeyForPath('/api/v1/expense-categories/')).toBe('page.expenses.manage');
+  });
 });

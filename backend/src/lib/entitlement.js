@@ -15,8 +15,9 @@ export const pageKeyForPath = (pathname) => {
   const normalized = `/${String(pathname || '')
     .replace(/^\/(?:api\/v1|v1)(?=\/|$)/i, '')
     .replace(/^\/+/, '')
-    .toLowerCase()}`;
+    .toLowerCase()}`.replace(/\/+$/, '') || '/';
   if (normalized === '/invoices/outstanding' || /\/invoices\/[^/]+\/payments(?:\/[^/]+)?$/.test(normalized)) return 'capability.client_khata';
+  if (normalized === '/expense-categories') return 'page.expenses.manage';
   if (normalized === '/reports/operating-profit') return 'report.operating_profit';
   const reportRouteKeys = {
     '/reports/income-expense': 'report.income_expense', '/reports/detailed-income': 'report.detailed_income',

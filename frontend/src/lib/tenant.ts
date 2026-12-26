@@ -191,6 +191,10 @@ const PAGE_ROUTE_KEYS: Record<string, string> = {
   '/accounts/expenses': 'page.expenses.manage', '/expenses': 'page.expenses.manage',
   '/accounts/my-balance-sheet': 'page.cash.balance_sheet', '/accounts/account-settlement': 'page.cash.settlement',
   '/accounts/tips-management': 'page.tips.manage', '/accounts/ledger': 'page.ledger.general',
+  '/admin/payment-accounts': 'page.cash.payment_accounts',
+  '/admin/tax-settings': 'page.admin.tax_settings',
+  '/admin/attendance-settings': 'page.attendance.settings',
+  '/admin/devices': 'page.biometrics.devices', '/admin/device-settings': 'page.biometrics.devices',
   '/operations/inventory': 'page.inventory.stock', '/operations/stock-in': 'page.inventory.purchases',
   '/operations/suppliers': 'page.vendors.directory', '/operations/supplier-ledger': 'page.vendors.ledger',
   '/operations/stock-adjustments': 'page.inventory.adjustments',
@@ -202,7 +206,7 @@ const PAGE_ROUTE_KEYS: Record<string, string> = {
   '/reports/staff-salary': 'report.staff_salary', '/reports/staff-commission': 'report.staff_commission',
   '/reports/attendance': 'report.attendance_overtime', '/reports/tips-statement': 'report.tips_statement',
   '/reports/inventory-movement': 'report.inventory_movement',
-  '/invoices/sales': 'report.sales_invoices', '/invoices/unpaid': 'report.receivables',
+  '/invoices/sales': 'report.sales_invoices', '/accounts/invoices': 'report.sales_invoices', '/invoices/unpaid': 'report.receivables',
 };
 
 // Explicit compatibility only: legacy module subscriptions never become page-level grants.
@@ -214,7 +218,9 @@ const PAGE_TO_LEGACY_MODULE: Record<string, string> = {
   'page.attendance.leaves': 'attendance', 'page.attendance.overtime': 'attendance',
   'page.payroll.generate': 'payroll', 'page.payroll.manage': 'payroll', 'page.payroll.allowances': 'payroll',
   'page.payroll.loans': 'payroll', 'page.commission.manage': 'commission', 'page.expenses.manage': 'expenses',
-  'page.cash.balance_sheet': 'cash', 'page.cash.payment_accounts': 'cash', 'page.cash.settlement': 'cash', 'page.tips.manage': 'tips',
+  'page.cash.balance_sheet': 'cash', 'page.cash.payment_accounts': 'cash', 'page.cash.settlement': 'cash',
+  'page.admin.tax_settings': 'cash', 'page.attendance.settings': 'attendance', 'page.biometrics.devices': 'biometrics',
+  'page.tips.manage': 'tips',
   'page.ledger.general': 'reports_advanced', 'page.inventory.stock': 'inventory',
   'page.inventory.purchases': 'inventory', 'page.vendors.directory': 'vendors',
   'page.vendors.ledger': 'vendors', 'page.inventory.adjustments': 'inventory',
