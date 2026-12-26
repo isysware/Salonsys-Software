@@ -199,12 +199,12 @@ const liveMethods: SalonServiceContract = {
 
   // Client history: profile, appointments and invoices all come from the API. Walk-in invoices
   // without a client id are matched by phone number.
-  getClientDetails: async (id) => {
+  getClientDetails: async (id, _actor, options = {}) => {
     const client = await api.get<Client>(`/clients/${id}`);
     const [appointments, branchInvoices, bookings] = await Promise.all([
-      api.get<Appointment[]>('/appointments', { branchId: client.branchId, clientId: id }),
+      options.appointments === false ? Promise.resolve([] as Appointment[]) : api.get<Appointment[]>('/appointments', { branchId: client.branchId, clientId: id }),
       api.get<Invoice[]>('/invoices', { branchId: client.branchId }),
-      api.get<import('../../types/booking').Booking[]>('/bookings', { branchId: client.branchId, clientId: id }),
+      options.bookings === false ? Promise.resolve([] as import('../../types/booking').Booking[]) : api.get<import('../../types/booking').Booking[]>('/bookings', { branchId: client.branchId, clientId: id }),
     ]);
     const phone = normalizeDigits(client.phone);
     const invoices = branchInvoices

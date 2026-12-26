@@ -652,7 +652,7 @@ export interface SalonServiceContract {
   createClient(input: Omit<Client, 'id' | 'outstandingBalance' | 'totalVisits'>, actor?: User): Promise<Client>;
   updateClient(id: string, input: Partial<Client>, actor?: User): Promise<Client>;
   archiveClient(id: string, isArchived: boolean, actor?: User): Promise<Client>;
-  getClientDetails(id: string, actor?: User): Promise<{
+  getClientDetails(id: string, actor?: User, options?: { appointments?: boolean; bookings?: boolean }): Promise<{
     bookings?: import('../types/booking').Booking[];
     client: Client;
     appointments: Appointment[];

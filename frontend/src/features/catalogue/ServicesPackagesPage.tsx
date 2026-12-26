@@ -110,6 +110,7 @@ export const ServicesPackagesPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'SERVICES' | 'PACKAGES'>('SERVICES');
   const canServices = hasFeature('page.services.catalogue');
   const canPackages = hasFeature('page.packages.catalogue');
+  const canTaxRules = hasFeature('page.admin.tax_settings');
 
   // Data collections
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -237,7 +238,7 @@ export const ServicesPackagesPage: React.FC = () => {
         canPackages ? safe(salonService.getPackages(selectedBranchId), []) : Promise.resolve([]),
         canPackages ? safe(salonService.getPackages('ALL'), []) : Promise.resolve([]),
         canServices ? safe(salonService.getServiceCategories(selectedBranchId), []) : Promise.resolve([]),
-        safe(salonService.getTaxRules(selectedBranchId), []),
+        canTaxRules ? safe(salonService.getTaxRules(selectedBranchId), []) : Promise.resolve([]),
         safe(salonService.getStaffMembers(user, selectedBranchId), []),
       ]);
       setServices(srvList);
@@ -257,7 +258,7 @@ export const ServicesPackagesPage: React.FC = () => {
 
   useEffect(() => {
     loadBranchCatalogue();
-  }, [selectedBranchId, canServices, canPackages, user]);
+  }, [selectedBranchId, canServices, canPackages, canTaxRules, user]);
 
   // Keep branch in sync if activeBranchId changes for Super Admin or when branches load
   useEffect(() => {

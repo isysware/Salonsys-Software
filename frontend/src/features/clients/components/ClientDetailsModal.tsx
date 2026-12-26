@@ -95,7 +95,10 @@ export const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
     setLoading(true);
     setLoadError('');
     try {
-      const data = await salonService.getClientDetails(clientId, user || undefined);
+      const data = await salonService.getClientDetails(clientId, user || undefined, {
+        appointments: hasFeature('page.appointments.calendar'),
+        bookings: hasFeature('page.bookings'),
+      });
       setDetails(data);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not load the client ledger.');
