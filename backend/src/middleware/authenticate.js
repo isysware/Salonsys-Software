@@ -59,7 +59,15 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
   assertEntitlementPresent(user.tenant?.entitlement);
   const mapping = featureForPath(`${req.baseUrl || ''}${req.path || ''}`);
   if (mapping.unknown) throw new AppError(403, 'FEATURE_MAPPING_MISSING', 'This operational route is not mapped to an active plan feature.');
-  if (!mapping.exempt) assertRouteEntitled(user.tenant?.entitlement, `${req.baseUrl || ''}${req.path || ''}`, mapping.key);
+  if (!mapping.exempt) {
+    // Attendance roster calculations read the branch policy (defaults and
+    // auto-absent thresholds) as part of the entitled Attendance page. Keep
+    // policy writes on their normal settings entitlement/RBAC path.
+    const entitlementPath = req.method === 'GET' && `${req.baseUrl || ''}${req.path || ''}`.endsWith('/attendance-policy')
+      ? '/operations/attendance'
+      : `${req.baseUrl || ''}${req.path || ''}`;
+    assertRouteEntitled(user.tenant?.entitlement, entitlementPath, mapping.key);
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) assertSubscriptionMutationAllowed(user.tenant?.entitlement);
   const hostContext = await runWithoutTenantScope(() => resolveRequestedTenant({ host: req.headers.host }));
   if (hostContext.requested && hostContext.tenant?.id !== user.tenantId) throw new AppError(403, 'TENANT_FORBIDDEN', 'Invalid salon session context.');

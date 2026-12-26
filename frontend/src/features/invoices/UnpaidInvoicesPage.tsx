@@ -50,7 +50,7 @@ const formatPKR = (amt: number) => {
 };
 
 export const UnpaidInvoicesPage: React.FC = () => {
-  const { user, activeBranchId, allBranches, demoDate } = useAuth();
+  const { user, activeBranchId, allBranches, demoDate, hasFeature } = useAuth();
 
   // Role guard: Super Admin, Admin, and Accountant
   if (!user || user.role === 'STAFF') {
@@ -58,6 +58,7 @@ export const UnpaidInvoicesPage: React.FC = () => {
   }
 
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
+  const canReadPaymentAccounts = hasFeature('page.cash.payment_accounts');
 
   // Filters State
   const [selectedBranch, setSelectedBranch] = useState<string>(
@@ -90,9 +91,13 @@ export const UnpaidInvoicesPage: React.FC = () => {
     setIsLoading(true);
     try {
       const branchScope = selectedBranch && selectedBranch !== 'ALL' ? selectedBranch : 'ALL';
+      // Receivables viewing is entitled independently from payment-account
+      // administration. Payment accounts are only needed by the collection
+      // modal, so an unavailable options read must not hide the receivables
+      // report or turn an allowed read into a page-level error.
       const [allInvs, allAccs] = await Promise.all([
         salonService.getInvoices(branchScope, { unpaidOnly: true }),
-        salonService.getPaymentAccounts(branchScope),
+        canReadPaymentAccounts ? salonService.getPaymentAccounts(branchScope).catch(() => []) : Promise.resolve([]),
       ]);
       // Only invoices with pending receivable balances
       const unpaidList = allInvs.filter((inv) => inv.amountDue > 0 && inv.status !== 'PAID');
@@ -108,7 +113,7 @@ export const UnpaidInvoicesPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedBranch]);
+  }, [selectedBranch, canReadPaymentAccounts]);
 
   useEffect(() => {
     loadData();

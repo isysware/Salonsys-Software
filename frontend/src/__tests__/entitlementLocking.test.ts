@@ -8,6 +8,8 @@ test('PAGE_LEVEL access is explicit and fails closed', () => {
   assert.equal(isTenantFeatureEnabled(entitlement, 'page.inventory.stock'), false);
   assert.equal(isTenantFeatureEnabled(undefined, 'page.services.catalogue'), false);
   assert.equal(routeEntitlementKey('/reports/operating-profit'), 'report.operating_profit');
+  assert.equal(routeEntitlementKey('/reports/tax'), 'report.tax');
+  assert.equal(routeEntitlementKey('/reports/tax-management'), 'report.tax');
 });
 
 test('legacy access uses enabled features without opening page-level keys', () => {

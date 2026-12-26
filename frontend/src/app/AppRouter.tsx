@@ -160,7 +160,7 @@ export const AppRouter: React.FC = () => {
     if (pathname === '/reports/detailed-income' || pathname === '/reports/income-drilldown') {
       return <DetailedIncomeReportPage />;
     }
-    if (pathname === '/reports/unpaid-invoices' || pathname === '/invoices/unpaid') {
+    if (pathname === '/reports/unpaid-invoices' || pathname === '/invoices/unpaid' || pathname === '/accounts/receivables') {
       return <UnpaidInvoicesPage />;
     }
 

@@ -52,7 +52,7 @@ export function canAccessRoute(user: User | null, routePath: string): boolean {
       ? '/admin/users'
       : path === '/invoices/sales'
       ? '/reports/sales-invoices'
-      : path === '/invoices/unpaid' || path === '/reports/unpaid-invoices'
+      : path === '/invoices/unpaid' || path === '/reports/unpaid-invoices' || path === '/accounts/receivables'
       ? '/reports/sales-invoices'
       : path === '/reports/detailed-income' || path === '/reports/income-drilldown'
       ? '/reports/sales-invoices'
