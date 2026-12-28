@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { SubscriptionExpiryBanner } from './SubscriptionExpiryBanner';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { salonService, AdminDashboardData } from '../../services';
@@ -97,6 +98,8 @@ export const AdminDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto">
+      <SubscriptionExpiryBanner />
+
       {/* ── TOP HEADER / OVERVIEW BAR (DIRECT MATCH TO REFERENCE IMAGE) ── */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Title + Subtitle */}

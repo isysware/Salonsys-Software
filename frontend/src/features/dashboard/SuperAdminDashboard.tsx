@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { SubscriptionExpiryBanner } from './SubscriptionExpiryBanner';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { salonService, SuperAdminDashboardData, CashHolderBreakdown } from '../../services';
@@ -212,6 +213,8 @@ export const SuperAdminDashboard: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <SubscriptionExpiryBanner />
 
       {/* ── SHARED BRANCH OPERATIONAL & ANALYTICAL SECTIONS ── */}
       <BranchOperationalSections

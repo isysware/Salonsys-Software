@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import React, { useEffect, useRef } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { getSubscriptionExpiryWarning } from './features/dashboard/SubscriptionExpiryBanner';
 import { RouterProvider } from './context/RouterContext';
-import { ToastProvider, toast } from './context/ToastContext';
+import { ToastProvider, toast, useToast } from './context/ToastContext';
 import { AppRouter } from './app/AppRouter';
 
 function GlobalValidationHandler() {
@@ -49,11 +50,42 @@ function GlobalValidationHandler() {
   return null;
 }
 
+function SubscriptionExpiryNotifier() {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const notifiedKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      notifiedKeyRef.current = null;
+      return;
+    }
+
+    const warning = getSubscriptionExpiryWarning(user);
+    if (!warning) return;
+
+    const { daysLeft, endRaw, subscriptionStatus } = warning;
+    const key = `${user.id}:${subscriptionStatus}:${endRaw}`;
+    if (notifiedKeyRef.current === key) return;
+    notifiedKeyRef.current = key;
+
+    const message =
+      daysLeft === 0
+        ? 'Your subscription expires today. Please renew to avoid service interruption.'
+        : `Your subscription expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. Please renew soon.`;
+
+    showToast('warning', message, 'Expiry Ending Soon', 6000);
+  }, [user, showToast]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <ToastProvider>
       <GlobalValidationHandler />
       <AuthProvider>
+        <SubscriptionExpiryNotifier />
         <RouterProvider>
           <AppRouter />
         </RouterProvider>
