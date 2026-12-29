@@ -2,11 +2,13 @@
 
 import { AuthServiceContract, LoginParams, PasswordResetResponse } from '../authService';
 import { Session, PortalType, PublicTenantContext, User } from '@/types/auth';
-import { api, clearApiCache, getAccessToken, refreshSession, setAccessToken, setSessionExpiredHandler } from './apiClient';
+import { api, clearApiCache, refreshSession, setAccessToken, setSessionExpiredHandler } from './apiClient';
 import { clearSessionScopedBrowserState, extractUrlTenantSlug, getScopedStorageKey } from '@/lib/tenant';
 
 const ACTIVE_BRANCH_KEY = 'salonos_active_branch';
 const REMEMBER_ME_KEY = 'isysware_salon_remembered_id';
+const LOGOUT_SIGNAL_KEY = 'salonos_logout_signal';
+const LOGOUT_CHANNEL_NAME = 'salonos-auth';
 
 const readActiveBranch = (user?: Pick<User, 'id' | 'tenantId'> | null): string | null => {
   try {
@@ -32,6 +34,7 @@ const writeActiveBranch = (branchId: string | null, user?: Pick<User, 'id' | 'te
 class HttpAuthService implements AuthServiceContract {
   private currentSession: Session | null = null;
   private sessionListeners = new Set<(session: Session | null) => void>();
+  private logoutChannel: BroadcastChannel | null = null;
 
   constructor() {
     setSessionExpiredHandler(() => {
@@ -39,6 +42,17 @@ class HttpAuthService implements AuthServiceContract {
       clearApiCache();
       this.setCurrentSession(null);
     });
+    if (typeof window !== 'undefined') {
+      if ('BroadcastChannel' in window) {
+        this.logoutChannel = new BroadcastChannel(LOGOUT_CHANNEL_NAME);
+        this.logoutChannel.onmessage = (event) => {
+          if (event.data?.type === 'LOGOUT') this.handleRemoteLogout();
+        };
+      }
+      window.addEventListener('storage', (event) => {
+        if (event.key === LOGOUT_SIGNAL_KEY && event.newValue) this.handleRemoteLogout();
+      });
+    }
   }
 
   private restoring: Promise<Session | null> | null = null;
@@ -86,37 +100,31 @@ class HttpAuthService implements AuthServiceContract {
       return session;
     }
 
-    // Fallback: If refresh cookie wasn't sent, verify stored access token against /auth/me
-    const token = getAccessToken();
-    if (token) {
-      try {
-        const user = await api.get<User>('/auth/me');
-        if (user) {
-          if (urlTenantSlug && user.tenantSlug && urlTenantSlug !== user.tenantSlug.toLowerCase()) {
-            this.setCurrentSession(null);
-            return null;
-          }
-          const session: Session = {
-            user,
-            token,
-            loginTime: new Date().toISOString(),
-            tenantId: user.tenantId,
-            tenantSlug: user.tenantSlug,
-            tenant: user.tenant,
-            entitlement: user.entitlement,
-            activeBranchId: user.role === 'SUPER_ADMIN' ? (readActiveBranch(user) || 'ALL') : user.branchId,
-          };
-          this.setCurrentSession(session);
-          return session;
-        }
-      } catch {
-        /* token is invalid or expired */
-      }
-    }
-
-    clearSessionScopedBrowserState();
-    this.setCurrentSession(null);
+    // Refresh is the only authoritative page-load session restoration path.
+    // Do not fall back to a per-tab access token: another tab may have logged
+    // out and revoked the refresh credential while this JWT remains unexpired.
+    this.clearLocalSession();
     return null;
+  }
+
+  private clearLocalSession(): void {
+    clearSessionScopedBrowserState();
+    clearApiCache();
+    this.setCurrentSession(null);
+  }
+
+  private handleRemoteLogout(): void {
+    this.clearLocalSession();
+  }
+
+  private broadcastLogout(): void {
+    this.logoutChannel?.postMessage({ type: 'LOGOUT' });
+    try {
+      localStorage.setItem(LOGOUT_SIGNAL_KEY, String(Date.now()));
+      localStorage.removeItem(LOGOUT_SIGNAL_KEY);
+    } catch {
+      /* storage unavailable; BroadcastChannel remains the primary mechanism */
+    }
   }
 
   async login({ portal, identifier, password, rememberMe, tenantSlug }: LoginParams): Promise<Session> {
@@ -147,11 +155,22 @@ class HttpAuthService implements AuthServiceContract {
 
   async logout(): Promise<void> {
     const prevUser = this.currentSession?.user;
-    await api.post('/auth/logout').catch(() => undefined);
-    writeActiveBranch(null, prevUser);
-    clearSessionScopedBrowserState();
-    clearApiCache();
-    this.setCurrentSession(null);
+    let logoutError: unknown = null;
+    try {
+      await api.post('/auth/logout');
+    } catch (error) {
+      // Local cleanup must happen even when server-side revocation is
+      // unconfirmed. Re-throw so the UI can show a safe failure state instead
+      // of claiming that secure logout completed.
+      logoutError = error;
+    } finally {
+      writeActiveBranch(null, prevUser);
+      clearSessionScopedBrowserState();
+      clearApiCache();
+      this.setCurrentSession(null);
+      this.broadcastLogout();
+    }
+    if (logoutError) throw logoutError;
   }
 
   getCurrentSession(): Session | null {

@@ -142,11 +142,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(true);
     try {
       await authService.logout();
+    } finally {
+      // HttpAuthService clears local state even when server-side revocation
+      // fails; mirror that state here before propagating any safe error.
       setSession(null);
       setAllBranches([]);
       clearApiCache();
       clearSessionScopedBrowserState();
-    } finally {
       setIsLoading(false);
     }
   };

@@ -92,6 +92,19 @@ suite('Tenant isolation against restored PostgreSQL (never application DB)', () 
     const success = responses.find(r => r.status === 200);
     expect(JSON.stringify(success.body)).toContain(b);
   });
+  it('revokes logout without tenant context, clears the cookie, and is idempotent', async () => {
+    const login = await request(app).post('/api/v1/auth/login').send({ identifier: other.email, password: 'Test-only-Password-123', portal: 'SUPER_ADMIN', tenantSlug: 'step3-b' });
+    expect(login.status).toBe(200);
+    const cookie = login.headers['set-cookie'];
+
+    const logout = await request(app).post('/api/v1/auth/logout').set('Cookie', cookie);
+    expect(logout.status).toBe(200);
+    expect(logout.headers['set-cookie']?.join(';')).toContain('refreshToken=;');
+
+    expect((await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie)).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/logout').set('Cookie', cookie)).status).toBe(200);
+    expect((await request(app).post('/api/v1/auth/logout')).status).toBe(200);
+  });
   it('keeps role dashboards and finance/search/report endpoints operational', async () => {
     for (const path of ['/dashboard/super-admin', '/invoices', '/appointments', '/clients', '/inventory/items', '/suppliers', '/reports/sales-invoices']) {
       const response = await get(path);

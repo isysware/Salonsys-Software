@@ -26,8 +26,14 @@ export const refreshController = asyncHandler(async (req, res) => {
 });
 
 export const logoutController = asyncHandler(async (req, res) => {
-  await authService.logout(req.cookies?.[authService.REFRESH_COOKIE]);
-  res.clearCookie(authService.REFRESH_COOKIE, { ...authService.REFRESH_COOKIE_OPTIONS, maxAge: undefined });
+  // Always expire the browser cookie, including missing/expired/revoked tokens
+  // and database failures. A database failure still propagates as an error, so
+  // the client never receives a false successful-secure-logout response.
+  try {
+    await authService.logout(req.cookies?.[authService.REFRESH_COOKIE]);
+  } finally {
+    res.clearCookie(authService.REFRESH_COOKIE, { ...authService.REFRESH_COOKIE_OPTIONS, maxAge: undefined });
+  }
   res.status(200).json({ data: { message: 'Logged out successfully' } });
 });
 

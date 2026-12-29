@@ -4,7 +4,7 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import prisma from '../../config/prisma.js';
+import prisma, { basePrisma } from '../../config/prisma.js';
 import { env } from '../../config/env.js';
 import { runWithoutTenantScope } from '../../lib/tenantContext.js';
 import { auditLog } from '../../lib/audit.js';
@@ -307,7 +307,11 @@ export const refresh = async (cookieToken, res, { tenantSlug } = {}) => {
 /** Logout — revokes the refresh token from the cookie. */
 export const logout = async (cookieToken) => {
   if (!cookieToken) return;
-  await prisma.refreshToken.updateMany({
+  // Logout is intentionally pre-tenant: the refresh cookie is the credential
+  // being revoked, and tenant-scoped Prisma cannot be used before auth context
+  // exists. This does not weaken any business route because this function only
+  // updates the hash-matched RefreshToken row.
+  await basePrisma.refreshToken.updateMany({
     where: { tokenHash: hashToken(cookieToken), revokedAt: null },
     data: { revokedAt: new Date() },
   });
