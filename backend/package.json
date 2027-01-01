@@ -20,6 +20,8 @@
     "lint": "echo 'No linter configured'",
     "db:new-migration": "node scripts/new-migration.js",
     "db:deploy": "prisma migrate deploy"
+    ,"prisma:generate": "prisma generate"
+    ,"prisma:deploy": "prisma migrate deploy"
   },
   "keywords": [
     "salon",

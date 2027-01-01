@@ -21,7 +21,7 @@ const configuredOrigins = env.corsOrigins;
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (isAllowedOrigin(origin, configuredOrigins, env.isDev)) {
+    if (isAllowedOrigin(origin, configuredOrigins, env.isDev, env.operationalBaseDomain)) {
       return callback(null, true);
     }
     return callback(null, false);

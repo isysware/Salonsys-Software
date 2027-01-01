@@ -52,7 +52,7 @@ const selectClass = 'w-full rounded-xl border border-[#F1DEE3] bg-white px-3 py-
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Unable to complete this action.';
 const isOpen = (b: Booking) => !b.linkedInvoiceId && !['CANCELLED', 'NO_SHOW', 'COMPLETED'].includes(b.status);
-const newKey = () => crypto.randomUUID();
+const newKey = () => uuidV4();
 const asInput = (b: Booking): BookingInput => ({
   branchId: b.branchId, clientId: b.clientId, clientName: b.clientName, clientPhone: b.clientPhone,
   type: b.type, eventDate: b.eventDate, serviceTime: b.serviceTime, assignedStaffId: b.assignedStaffId,
@@ -2497,3 +2497,4 @@ export function BookingsPage() {
   );
 }
 
+import { uuidV4 } from '../../lib/uuid';

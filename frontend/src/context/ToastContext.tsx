@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import { uuidV4 } from '../lib/uuid';
 import { createPortal } from 'react-dom';
 import { Check, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 
@@ -52,7 +53,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const showToast = useCallback(
     (type: ToastType, message: string, title?: string, duration: number = 4000) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const id = uuidV4();
       const newToast: ToastItem = { id, type, title, message, duration };
 
       setToasts((prev) => [newToast, ...prev].slice(0, 5)); // Keep max 5 visible

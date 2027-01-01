@@ -308,7 +308,7 @@ export const SuppliersVendorsPage: React.FC = () => {
     setPayReference('');
     setPayNotes('');
     setPayDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }));
-    paymentKey.current = crypto.randomUUID();
+    paymentKey.current = uuidV4();
     setIsPayModalOpen(true);
   };
 
@@ -1778,3 +1778,4 @@ export const SuppliersVendorsPage: React.FC = () => {
   );
 };
 export default SuppliersVendorsPage;
+import { uuidV4 } from '../../lib/uuid';

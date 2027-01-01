@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { uuidV4 } from '@/lib/uuid';
 import {
   Appointment,
   AppointmentItem,
@@ -221,7 +222,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
 
   // Add Item to Booking
   const handleAddItem = (type: 'SERVICE' | 'PACKAGE', itemId: string) => {
-    const lineInstanceId = `item-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const lineInstanceId = `item-${uuidV4()}`;
     if (type === 'SERVICE') {
       setSelectedItems((prev) => [
         ...prev,

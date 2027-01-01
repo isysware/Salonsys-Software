@@ -108,6 +108,8 @@ export const buildEnvConfig = (raw = process.env) => {
     integrationAllowedDestinationUrl: raw.INTEGRATION_ALLOWED_DESTINATION_URL ? String(raw.INTEGRATION_ALLOWED_DESTINATION_URL).trim() : '',
     integrationToken: raw.OPERATIONAL_INTEGRATION_TOKEN ? String(raw.OPERATIONAL_INTEGRATION_TOKEN).trim() : '',
     integrationContractVersion: raw.OPERATIONAL_INTEGRATION_CONTRACT_VERSION || '2026-12-11.v1',
+    operationalBaseDomain: raw.OPERATIONAL_BASE_DOMAIN ? String(raw.OPERATIONAL_BASE_DOMAIN).trim().toLowerCase() : '',
+    operationalApiHost: raw.OPERATIONAL_API_HOST ? String(raw.OPERATIONAL_API_HOST).trim().toLowerCase() : '',
   };
 };
 

@@ -1,4 +1,5 @@
-import registry from '../../../feature-registry.json' with { type: 'json' };
+// Bundled at the backend package root for standalone VPS deployments.
+import registry from '../../feature-registry.json' with { type: 'json' };
 
 const entries = Object.entries(registry.features);
 const boundary = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);

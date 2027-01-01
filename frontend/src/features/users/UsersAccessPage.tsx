@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { uuidV4 } from '@/lib/uuid';
 import { useAuth } from '@/context/AuthContext';
 import { salonService } from '@/services';
 import { User, Role } from '@/types/auth';
@@ -226,9 +227,9 @@ export const UsersAccessPage: React.FC = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
     let rand = '';
     for (let i = 0; i < 4; i++) {
-      rand += chars.charAt(Math.floor(Math.random() * chars.length));
+      rand += uuidV4().replaceAll('-', '').slice(0, 1);
     }
-    const suggested = `Salon@${rand}${Math.floor(10 + Math.random() * 90)}`;
+    const suggested = `Salon@${rand}${uuidV4().replaceAll('-', '').slice(0, 2)}`;
     setCustomPassword(suggested);
     setShowCustomPassword(true);
     setPasswordError(null);

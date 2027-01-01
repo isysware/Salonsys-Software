@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { uuidV4 } from '@/lib/uuid';
 import { useAuth } from '@/context/AuthContext';
 import { salonService } from '@/services';
 import { Invoice, PaymentAccount, POSPaymentEntry } from '@/types/salon';
@@ -312,7 +313,7 @@ export const UnpaidInvoicesPage: React.FC = () => {
     setIsPartialMode(false);
     setCollectMethod('CASH');
 
-    const key = `COLLECT-${inv.id}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const key = `COLLECT-${inv.id}-${uuidV4()}`;
     setCollectionIdempotencyKey(key);
 
     // Find accounts for this invoice's branch

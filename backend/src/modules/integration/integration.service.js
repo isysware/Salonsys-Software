@@ -4,11 +4,13 @@ import { basePrisma as prisma } from '../../config/prisma.js';
 import { env } from '../../config/env.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const VERSION = '2026-12-11.v1';
 const subscriptionToTenant = (status) => ['SUSPENDED', 'EXPIRED', 'CANCELLED'].includes(status) ? 'SUSPENDED' : status === 'ACTIVE' ? 'ACTIVE' : 'TRIAL';
 const jsonHash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const pageRegistry = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), '..', '..', 'page-entitlement-registry.json'), 'utf8'));
+const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const pageRegistry = JSON.parse(fs.readFileSync(path.join(backendRoot, 'page-entitlement-registry.json'), 'utf8'));
 const PAGE_KEYS = new Set((pageRegistry.entries || []).map((entry) => entry.key));
 
 function pageContract(payload) {

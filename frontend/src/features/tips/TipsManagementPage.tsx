@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { uuidV4 } from '../../lib/uuid';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { salonService } from '../../services';
@@ -342,7 +343,7 @@ export const TipsManagementPage: React.FC = () => {
     try {
       setIsSubmittingPayout(true);
 
-      const idempotencyKey = `tip-pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const idempotencyKey = `tip-pay-${uuidV4()}`;
 
       await salonService.recordTipPayout(
         {

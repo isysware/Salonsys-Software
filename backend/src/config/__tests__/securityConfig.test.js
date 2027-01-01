@@ -83,6 +83,14 @@ describe('Production JWT & CORS configuration', () => {
     expect(isAllowedOrigin('https://evil.example.com', ['http://localhost:3002'], true)).toBe(false);
   });
 
+  it('allows only HTTPS single-label tenant subdomains under the operational base domain', () => {
+    const origins = parseCorsOrigins('https://demo.isywarecloud.com', { isProduction: true });
+    expect(isAllowedOrigin('https://warsi-salon.isywarecloud.com', origins, false, 'isywarecloud.com')).toBe(true);
+    expect(isAllowedOrigin('https://nested.warsi-salon.isywarecloud.com', origins, false, 'isywarecloud.com')).toBe(false);
+    expect(isAllowedOrigin('http://warsi-salon.isywarecloud.com', origins, false, 'isywarecloud.com')).toBe(false);
+    expect(isAllowedOrigin('https://evil.example.com', origins, false, 'isywarecloud.com')).toBe(false);
+  });
+
   it('verifies Express CORS headers honor configured origin and omit disallowed origin headers', async () => {
     const { default: app } = await import('../../app.js');
     const allowedOrigin = process.env.CORS_ORIGIN?.split(',')[0]?.trim() || 'http://localhost:3002';

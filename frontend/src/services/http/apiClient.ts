@@ -4,7 +4,21 @@
 // - API errors ({ error: { code, message } }) are thrown as Error(message) so existing UI
 //   error handling (err.message) keeps working unchanged.
 
-export const API_BASE_URL: string = import.meta.env?.VITE_API_URL || '/api/v1';
+const configuredApiUrl = String(import.meta.env?.VITE_API_URL || '').trim();
+function normalizeApiOrigin(value: string): string {
+  if (!value) {
+    if (import.meta.env.PROD) throw new Error('VITE_API_URL must be set for production builds.');
+    return '';
+  }
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { throw new Error('VITE_API_URL must be an absolute HTTP(S) URL.'); }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('VITE_API_URL must use HTTP or HTTPS.');
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('VITE_API_URL must not contain credentials, query, or hash values.');
+  const path = parsed.pathname.replace(/\/+$/, '');
+  if (path && !/^\/api\/v1$/i.test(path)) throw new Error('VITE_API_URL must be an API origin, optionally ending in /api/v1.');
+  return parsed.origin;
+}
+export const API_BASE_URL = `${normalizeApiOrigin(configuredApiUrl)}/api/v1`;
 
 export class ApiError extends Error {
   status: number;
@@ -120,9 +134,7 @@ export const setSessionExpiredHandler = (handler: (() => void) | null) => {
 };
 
 export const newIdempotencyKey = () =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  uuidV4();
 
 const buildUrl = (path: string, query?: Query) => {
   const qs = query
@@ -291,3 +303,4 @@ export async function getOrNull<T>(path: string): Promise<T | null> {
     throw e;
   }
 }
+import { uuidV4 } from '../../lib/uuid';

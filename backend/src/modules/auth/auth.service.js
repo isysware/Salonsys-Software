@@ -161,8 +161,21 @@ export const resolveRequestedTenant = async ({ tenantSlug, host }) => {
   if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('[')) {
     return { requested: false, tenant: null };
   }
+  // The shared API hostname is not a tenant workspace. Authenticated API
+  // requests must be authorized by the JWT tenant claim, not by the API host.
+  if (env.operationalApiHost && hostname === env.operationalApiHost) {
+    return { requested: false, tenant: null };
+  }
   const byDomain = await prisma.tenant.findUnique({ where: { customDomain: hostname } });
   if (byDomain) return { requested: true, tenant: byDomain };
+  const baseDomain = env.operationalBaseDomain;
+  if (baseDomain && hostname.endsWith(`.${baseDomain}`)) {
+    const prefix = hostname.slice(0, -(baseDomain.length + 1));
+    if (prefix && !prefix.includes('.') && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prefix)) {
+      const bySlug = await prisma.tenant.findUnique({ where: { slug: prefix } });
+      return { requested: true, tenant: bySlug };
+    }
+  }
   return { requested: false, tenant: null };
 };
 

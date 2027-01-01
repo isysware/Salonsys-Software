@@ -42,7 +42,7 @@ export const CollectDuesModal: React.FC<CollectDuesModalProps> = ({
 
   useEffect(() => {
     if (invoice && isOpen) {
-      paymentKey.current = crypto.randomUUID();
+      paymentKey.current = uuidV4();
       setPaymentAmount(invoice.amountDue);
       setIsPartialMode(false);
       setPaymentMethod('CASH');
@@ -294,3 +294,4 @@ export const CollectDuesModal: React.FC<CollectDuesModalProps> = ({
     </Dialog>
   );
 };
+import { uuidV4 } from '../../../lib/uuid';

@@ -48,7 +48,7 @@ export const parseCorsOrigins = (rawOrigin, { isProduction = false } = {}) => {
  * Non-browser requests without an `Origin` header are permitted.
  * In production, only exact matches against `configuredOrigins` are allowed.
  */
-export const isAllowedOrigin = (origin, configuredOrigins, isDevelopment) => {
+export const isAllowedOrigin = (origin, configuredOrigins, isDevelopment, tenantBaseDomain = '') => {
   if (!origin) return true;
 
   let parsed;
@@ -63,6 +63,14 @@ export const isAllowedOrigin = (origin, configuredOrigins, isDevelopment) => {
   const list = Array.isArray(configuredOrigins) ? configuredOrigins : [];
 
   if (list.includes(requestOrigin)) return true;
+
+  const base = String(tenantBaseDomain || '').trim().toLowerCase().replace(/^\.+|\.+$/g, '');
+  const hostname = parsed.hostname.toLowerCase();
+  if (base && hostname.endsWith(`.${base}`)) {
+    const prefix = hostname.slice(0, -(base.length + 1));
+    const validTenantLabel = prefix && !prefix.includes('.') && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prefix);
+    if (validTenantLabel && (parsed.protocol === 'https:' || isDevelopment)) return true;
+  }
 
   if (isDevelopment) {
     if (list.includes('*')) return true;

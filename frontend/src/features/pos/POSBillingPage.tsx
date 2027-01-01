@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { orderedSaleBatches, quoteCart } from './batchPricing';
 import type { InventoryBatch } from '@/types/salon';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { uuidV4 } from '@/lib/uuid';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from '@/context/RouterContext';
 import type { Booking } from '@/types/booking';
@@ -552,7 +553,7 @@ export const POSBillingPage: React.FC = () => {
         }
       }
 
-      const collKey = `coll-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const collKey = `coll-${uuidV4()}`;
       const updatedInvoice = await salonService.collectInvoicePayment(
         {
           invoiceId: selectedInvoiceForPayment.id,
@@ -747,7 +748,7 @@ export const POSBillingPage: React.FC = () => {
         );
       }
 
-      const cartInstanceId = `ci-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const cartInstanceId = `ci-${uuidV4()}`;
       const newItem: POSCartItem = {
         cartInstanceId,
         type: 'PRODUCT',
@@ -797,7 +798,7 @@ export const POSBillingPage: React.FC = () => {
         );
       }
 
-      const cartInstanceId = `ci-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const cartInstanceId = `ci-${uuidV4()}`;
       const newItem: POSCartItem = {
         cartInstanceId,
         type: 'SERVICE',
@@ -840,7 +841,7 @@ export const POSBillingPage: React.FC = () => {
         );
       }
 
-      const cartInstanceId = `ci-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const cartInstanceId = `ci-${uuidV4()}`;
       const alloc = allocatePackageRevenue(pkg.price, pkg.components);
 
       const compAssignments: POSCartComponentAssignment[] = alloc.allocatedComponents.map((c) => ({
@@ -1472,7 +1473,7 @@ export const POSBillingPage: React.FC = () => {
                 : []);
 
           newCartItems.push({
-            cartInstanceId: itm.lineInstanceId || `ci-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            cartInstanceId: itm.lineInstanceId || `ci-${uuidV4()}`,
             type: 'PACKAGE',
             item: matchedPkg,
             quantity: 1,
@@ -1522,7 +1523,7 @@ export const POSBillingPage: React.FC = () => {
                 : []);
 
           newCartItems.push({
-            cartInstanceId: itm.lineInstanceId || `ci-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            cartInstanceId: itm.lineInstanceId || `ci-${uuidV4()}`,
             type: 'SERVICE',
             item: matchedService,
             quantity: 1,
@@ -1683,7 +1684,7 @@ export const POSBillingPage: React.FC = () => {
       return;
     }
     setPostingError(null);
-    setIdempotencyKey(`pos-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`);
+    setIdempotencyKey(`pos-${uuidV4()}`);
 
     // Pre-populate exact amounts (bill + tip)
     const billAndTip = calculations.fullInvoiceTotal;
@@ -1938,7 +1939,7 @@ export const POSBillingPage: React.FC = () => {
         applyTax: applyBranchTax,
         cartItems: sanitizedCart,
         payments,
-        idempotencyKey: idempotencyKey || `pos-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        idempotencyKey: idempotencyKey || `pos-${uuidV4()}`,
         notes: invoiceNotes,
       };
 

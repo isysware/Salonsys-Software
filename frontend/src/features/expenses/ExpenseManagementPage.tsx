@@ -1,6 +1,7 @@
 import { BranchActionField } from '@/components/BranchActionField';
 import { useBranchAction } from '@/hooks/useBranchAction';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { uuidV4 } from '@/lib/uuid';
 import { useAuth } from '@/context/AuthContext';
 import { salonService } from '@/services';
 import { toast } from '@/context/ToastContext';
@@ -457,7 +458,7 @@ export const ExpenseManagementPage: React.FC = () => {
           paymentAccountId: formPaymentSource === 'ONLINE_ACCOUNT' ? formPaymentAccountId : undefined,
           externalReference: formExternalRef.trim() || undefined,
           notes: formNotes.trim() || undefined,
-          idempotencyKey: `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          idempotencyKey: `idemp_${uuidV4()}`,
         },
         user
       );

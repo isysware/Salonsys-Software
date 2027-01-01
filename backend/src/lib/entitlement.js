@@ -2,9 +2,11 @@ import { forbidden } from './AppError.js';
 import { isImplementedFeatureKey, isKnownFeatureKey } from './featureRegistry.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const BLOCKED_STATUSES = new Set(['SUSPENDED', 'EXPIRED', 'CANCELLED']);
-const canonicalRegistry = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), '..', '..', 'page-entitlement-registry.json'), 'utf8'));
+const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const canonicalRegistry = JSON.parse(fs.readFileSync(path.join(backendRoot, 'page-entitlement-registry.json'), 'utf8'));
 const canonicalEntries = canonicalRegistry.entries || [];
 const legacyExpansion = canonicalRegistry.legacyFeatureExpansion || {};
 

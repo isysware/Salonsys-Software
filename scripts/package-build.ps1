@@ -28,14 +28,20 @@ Set-Location ".."
 # Verify baked API URL in compiled dist bundle
 $distJsFiles = Get-ChildItem -Path "frontend/dist/assets/*.js"
 $hasProdApiUrl = $false
+$apiUrlLine = Get-Content $frontendEnvProd | Where-Object { $_ -match '^\s*VITE_API_URL\s*=' } | Select-Object -First 1
+$apiUrl = if ($apiUrlLine) { ($apiUrlLine -split '=', 2)[1].Trim().Trim('"') } else { '' }
+$parsedApiUrl = $null
+if (-not [Uri]::TryCreate($apiUrl, [UriKind]::Absolute, [ref]$parsedApiUrl) -or $parsedApiUrl.Scheme -notin @('http', 'https')) {
+    throw "VITE_API_URL must be an absolute HTTP(S) URL in frontend/.env.production."
+}
 foreach ($file in $distJsFiles) {
-    if (Select-String -Path $file.FullName -Pattern "api\.debonear\.isywarecloud\.com" -Quiet) {
+    if (Select-String -Path $file.FullName -Pattern ([regex]::Escape($parsedApiUrl.GetLeftPart([UriPartial]::Authority))) -Quiet) {
         $hasProdApiUrl = $true
         break
     }
 }
 if (-not $hasProdApiUrl) {
-    Write-Error "FATAL: Production build failed security check! 'api.debonear.isywarecloud.com' was NOT found in dist bundles."
+    Write-Error "FATAL: Production build failed security check! '$($parsedApiUrl.GetLeftPart([UriPartial]::Authority))' was NOT found in dist bundles."
     exit 1
 }
 Write-Host "Production API URL successfully verified in dist bundle." -ForegroundColor Green

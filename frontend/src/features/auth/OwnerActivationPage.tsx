@@ -5,7 +5,10 @@ import { authService } from '@/services';
 
 export const OwnerActivationPage: React.FC = () => {
   const { currentRoute, navigate } = useRouter();
-  const token = new URLSearchParams(currentRoute.split('?')[1] || '').get('token') || '';
+  const query = new URLSearchParams(currentRoute.split('?')[1] || '');
+  const token = query.get('token') || '';
+  const tenantSlug = query.get('tenant') || query.get('workspace') || '';
+  const loginPath = tenantSlug ? `/login?tenant=${encodeURIComponent(tenantSlug)}` : '/login';
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -40,7 +43,7 @@ export const OwnerActivationPage: React.FC = () => {
         {done ? (
           <>
             <p className="text-sm text-emerald-700">Password created successfully. You can now log in to the salon portal.</p>
-            <button type="button" onClick={() => navigate('/login')} className="w-full rounded-xl bg-[#9D2558] text-white py-3 font-semibold">Continue to Login</button>
+            <button type="button" onClick={() => navigate(loginPath)} className="w-full rounded-xl bg-[#9D2558] text-white py-3 font-semibold">Continue to Login</button>
           </>
         ) : (
           <>
