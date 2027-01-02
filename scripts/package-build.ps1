@@ -13,11 +13,13 @@ Write-Host "================================================="
 Write-Host "`n[1/5] Verifying Production Environment Configuration..."
 $frontendEnvProd = "frontend/.env.production"
 if (-not (Test-Path $frontendEnvProd)) {
-    Write-Host "Creating missing .env.production with live backend URL..." -ForegroundColor Yellow
+    throw "Missing frontend/.env.production. Set VITE_API_URL to an absolute approved HTTPS origin before packaging."
+    <# DISABLED LEGACY FALLBACK
     @"
 # Salon SAAS Frontend — Production Build
 VITE_API_URL=/api/v1
 "@ | Set-Content -Path $frontendEnvProd -Encoding UTF8
+    #>
 }
 
 Write-Host "Building Debonair Frontend for Production..."
@@ -44,6 +46,10 @@ if (-not $hasProdApiUrl) {
     Write-Error "FATAL: Production build failed security check! '$($parsedApiUrl.GetLeftPart([UriPartial]::Authority))' was NOT found in dist bundles."
     exit 1
 }
+if ($apiUrl -notmatch '^https://') { throw "Production frontend API must use HTTPS." }
+foreach ($file in $distJsFiles) {
+    if (Select-String -Path $file.FullName -Pattern 'http://salonapi\.isywarecloud\.com|http://api\.salonsys\.isywarecloud\.com' -Quiet) { throw "Stale HTTP API origin found in $($file.Name)." }
+}
 Write-Host "Production API URL successfully verified in dist bundle." -ForegroundColor Green
 
 # 2. Setup Staging Directories
@@ -56,6 +62,13 @@ Write-Host "`n[3/5] Staging Frontend Build..."
 Copy-Item -Path "frontend/dist/*" -Destination $stagingFrontend -Recurse -Force
 if (Test-Path "frontend/public/.htaccess") {
     Copy-Item -Path "frontend/public/.htaccess" -Destination "$stagingFrontend/.htaccess" -Force
+}
+if (Test-Path "$stagingFrontend/dist") { throw "Nested dist directory detected in frontend staging." }
+if (-not (Test-Path "$stagingFrontend/index.html")) { throw "Staged frontend is missing index.html." }
+$html = Get-Content "$stagingFrontend/index.html" -Raw
+foreach ($asset in [regex]::Matches($html, '(?:src|href)="([^"]+\.(?:js|css))"')) {
+    $relative = $asset.Groups[1].Value.TrimStart('/') -replace '/', '\\'
+    if (-not (Test-Path (Join-Path $stagingFrontend $relative))) { throw "Missing asset referenced by index.html: $($asset.Groups[1].Value)" }
 }
 
 # 4. Copy Backend Artifacts (Strictly Exclude .env, node_modules, tests)
